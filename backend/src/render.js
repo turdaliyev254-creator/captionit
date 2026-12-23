@@ -7,7 +7,6 @@ let bundlePromise;
 function getBundle() {
   bundlePromise ??= bundle({
     entryPoint: path.join(__dirname, '..', 'renderer', 'index.ts'),
-    publicDir: path.join(__dirname, '..', '..', 'shared', 'fonts'),
   }).catch((err) => {
     bundlePromise = undefined;
     throw err;

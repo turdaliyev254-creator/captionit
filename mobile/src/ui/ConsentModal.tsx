@@ -39,7 +39,6 @@ export function ConsentModal({ kind, onAccept, onCancel }: { kind: ConsentKind |
               <View style={s.points}>
                 <Point text="Ovoz faqat matnga aylantirish uchun ishlatiladi" />
                 <Point text="Videolaringizni istalgan vaqtda o‘chirishingiz mumkin" />
-                <Point text="Rozilikni sozlamalarda qaytarib olish mumkin" />
               </View>
             </>
           )}

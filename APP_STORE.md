@@ -23,7 +23,7 @@ Captionit — videolaringizdagi nutqni sun’iy intellekt yordamida avtomatik ma
 • O‘zbek tilida aniq transkripsiya — so‘zma-so‘z vaqt bilan
 • 18 ta stil: Liquid Glass, Dark Glass, Hormozi, Karaoke, Neon, Kino va boshqalar
 • After Effects uslubidagi animatsiyalar: so‘zlar 4 tomondan, pop, tushish, blur
-• 13 ta shrift, rang va o‘lcham sozlamalari
+• 12 ta shrift, rang va o‘lcham sozlamalari
 • Matnni tahrirlash, ibora qo‘shish va o‘chirish
 • Videoni qirqish, rasm va video qo‘shish, timeline
 • Tayyor videoni galereyaga saqlash yoki darhol ulashish

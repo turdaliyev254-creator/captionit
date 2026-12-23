@@ -14,7 +14,6 @@
   "type": "commonjs",
   "dependencies": {
     "@remotion/bundler": "^4.0.529",
-    "@remotion/fonts": "^4.0.529",
     "@remotion/google-fonts": "^4.0.529",
     "@remotion/renderer": "^4.0.529",
     "cors": "^2.8.6",

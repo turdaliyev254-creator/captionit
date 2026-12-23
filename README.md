@@ -16,10 +16,10 @@ Mobil ilova standart holatda shu serverga ulanadi.
 Yangilash:
 
 ```bash
-railway up --no-gitignore --detach
+railway up --detach
 ```
 
-`--no-gitignore` litsenziyali Gilroy shriftlarini (`shared/fonts/gilroy`, gitda yo'q) serverga yetkazadi; qolgan keraksiz fayllar `.railwayignore` orqali chiqarib tashlanadi.
+Keraksiz fayllar `.gitignore` va `.railwayignore` orqali chiqarib tashlanadi.
 API kalitlar Railway'da `ELEVENLABS_API_KEY` va `OPENAI_API_KEY` o'zgaruvchilari sifatida saqlanadi. Ssenariy uchun model: `OPENAI_SCRIPT_MODEL` (standart `gpt-6-luna`).
 
 ## Lokal ishga tushirish
@@ -55,7 +55,7 @@ Telefon va kompyuter bitta Wi‑Fi tarmog'ida bo'lishi kerak. Ilova backend manz
 | `POST` | `/jobs/:id/assemble` | `{ takes: [takeId, …] }` — shu tartibda birlashtirish (`assembling`), keyin odatdagi transkripsiya |
 | `POST` | `/script/split` | `{ text }` → `{ scenes: [matn, …] }` — ssenariyni AI bilan bo'lish |
 | `GET` | `/jobs/:id` | Holat: `transcribing` → `transcribed` → `rendering` → `done` |
-| `POST` | `/jobs/:id/render` | `{ style, trim, phrases, overlays, transition }` — subtitrni videoga yozish; `transition = { mode: 'none' \| 'intro' \| 'sentences', sfx }` |
+| `POST` | `/jobs/:id/render` | `{ style, trim, phrases, overlays, transition }` — subtitrni videoga yozish; `transition = { mode: 'none' \| 'intro' \| 'sentences' }` |
 | `GET` | `/jobs/:id/video` | Tayyor video |
 | `GET` | `/styles` | Subtitr stillari ro'yxati |
 
@@ -78,16 +78,13 @@ Testlar: `cd backend && npm test`.
 
 ## Shisha o'tish effekti (glass transition)
 
-Muharrirdagi **O'tish** bo'limida: *Yo'q* / *Boshida* / *Har gapda* (eng ko'pi bilan 3 soniyada bir marta) va whoosh ovozi.
+Muharrirdagi **O'tish** bo'limida: *Yo'q* / *Boshida* / *Har gapda* (eng ko'pi bilan 3 soniyada bir marta).
 
 - Eksport: `backend/renderer/GlassLayer.tsx` — panel ostidagi video SVG filtr orqali sindiriladi
   (qovurg'ali shisha, linza, rang ajralishi, yengil xiralik), chekka va yorug'lik chiziqlari CSS bilan.
   Subtitrlar panel ustida qoladi.
-- Vaqtlar va ovozlar: `shared/transitions.ts` (ilova preview'i va eksport uchun umumiy).
-- Ilovadagi preview soddalashtirilgan (`mobile/src/editor/GlassPreview.tsx`); to'liq effekt va ovoz eksportda.
-- **Ovoz fayllari gitda yo'q** (Gilroy kabi alohida litsenziyali): `backend/sfx/` papkasiga
-  `slider_04.wav`, `whoosh_01.wav`, `whoosh_18.wav` nomlari bilan qo'ying. `railway up --no-gitignore`
-  ularni serverga yuklaydi. Fayl bo'lmasa, effekt ovozsiz ishlaydi.
+- Vaqtlar: `shared/transitions.ts` (ilova preview'i va eksport uchun umumiy).
+- Ilovadagi preview soddalashtirilgan (`mobile/src/editor/GlassPreview.tsx`); to'liq effekt eksportda.
 
 ## Yangi o'zbek alifbosi
 

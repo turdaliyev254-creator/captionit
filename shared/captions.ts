@@ -7,7 +7,7 @@ export type Phrase = { id: string; start: number; end: number; words: Word[] };
 
 export type FontFamily =
   | 'Inter' | 'Poppins' | 'Montserrat' | 'Anton' | 'BebasNeue' | 'Bangers'
-  | 'Rubik' | 'PlayfairDisplay' | 'PermanentMarker' | 'Unbounded' | 'Outfit' | 'Oswald' | 'Gilroy';
+  | 'Rubik' | 'PlayfairDisplay' | 'PermanentMarker' | 'Unbounded' | 'Outfit' | 'Oswald';
 
 export type AnimationType =
   | 'none' | 'fade' | 'pop' | 'slideUp' | 'slideDown' | 'slideLeft' | 'slideRight'
@@ -56,9 +56,8 @@ export type StyleOverrides = Partial<{
   highlightMode: HighlightMode;
 }>;
 
-// Google fonts are OFL. Gilroy is commercial: its files are local-only (gitignored, shared/fonts/gilroy).
+// All Google fonts (OFL).
 export const FONTS: Record<FontFamily, { label: string; weights: number[]; italic?: boolean }> = {
-  Gilroy: { label: 'Gilroy', weights: [500, 600] },
   Outfit: { label: 'Outfit', weights: [700, 800] },
   Inter: { label: 'Inter', weights: [600, 800] },
   Poppins: { label: 'Poppins', weights: [700, 800] },

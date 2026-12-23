@@ -9,7 +9,7 @@ export const STYLES: CaptionStyle[] = [
     id: 'liquid-glass',
     label: 'Liquid Glass',
     category: 'glass',
-    font: { family: 'Gilroy', weight: 600, size: 66, uppercase: false, letterSpacing: 0 },
+    font: { family: 'Outfit', weight: 700, size: 66, uppercase: false, letterSpacing: 0 },
     color: '#FFFFFF',
     highlightColor: '#FFFFFF',
     highlightMode: 'dim',
