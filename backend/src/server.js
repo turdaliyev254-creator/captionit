@@ -6,8 +6,10 @@ const express = require('express');
 const multer = require('multer');
 const cors = require('cors');
 const { probe, extractAudio, makeThumbnail, makeAvatar } = require('./media');
+const { composeTakes } = require('./compose');
 const { transcribe } = require('./transcribe');
 const heicConvert = require('heic-convert');
+const { splitScript, MAX_CHARS } = require('./script');
 const { renderCaptioned, getBundle } = require('./render');
 const { openDb } = require('./db');
 const { createAuth, HttpError } = require('./auth');
@@ -30,11 +32,12 @@ for (const id of fs.readdirSync(DATA_DIR)) {
   try {
     const job = JSON.parse(fs.readFileSync(path.join(DATA_DIR, id, 'job.json'), 'utf8'));
     // Work interrupted by a restart can't resume; let the client retry.
-    if (job.status === 'transcribing' || job.status === 'rendering') Object.assign(job, { status: 'error', error: 'Server qayta ishga tushdi, qaytadan urinib ko‘ring' });
+    if (['assembling', 'transcribing', 'rendering'].includes(job.status)) Object.assign(job, { status: 'error', error: 'Server qayta ishga tushdi, qaytadan urinib ko‘ring' });
     jobs.set(id, job);
   } catch {}
 }
 function save(job) {
+  if (!jobs.has(job.id)) return; // deleted while it was being processed
   fs.writeFileSync(path.join(job.dir, 'job.json'), JSON.stringify(job));
 }
 function removeJob(job) {
@@ -68,6 +71,29 @@ const assetUpload = multer({
   }),
   limits: { fileSize: 500 * 1024 * 1024 },
 });
+
+// Recorded scenes waiting to be joined into one video.
+const MAX_TAKES = 20;
+const takeUpload = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => {
+      const dir = path.join(req.job.dir, 'takes');
+      fs.mkdirSync(dir, { recursive: true });
+      cb(null, dir);
+    },
+    filename: (req, file, cb) => cb(null, crypto.randomUUID() + (path.extname(file.originalname) || '.mp4')),
+  }),
+  limits: { fileSize: 2 * 1024 * 1024 * 1024 },
+});
+
+// Scene uploads that were never finished (app closed, connection lost) are dropped after a day.
+function dropStaleUploads() {
+  for (const job of [...jobs.values()]) {
+    if (job.status === 'uploading' && Date.now() - job.createdAt > 24 * 3600 * 1000) removeJob(job);
+  }
+}
+dropStaleUploads();
+setInterval(dropStaleUploads, 3600 * 1000).unref();
 
 const app = express();
 app.use(cors());
@@ -168,9 +194,10 @@ app.get('/me/avatar', auth.requireUser, (req, res) => {
   res.sendFile(file);
 });
 
-// Explicit permission to send audio to the third-party AI (App Store guideline 5.1.2(i)).
+// Explicit permission to send audio (or, with kind "script", script text) to a third-party AI (App Store guideline 5.1.2(i)).
 app.post('/me/consent', auth.requireUser, (req, res) => {
-  auth.giveConsent(req.user.id);
+  if (req.body?.kind === 'script') auth.giveScriptConsent(req.user.id);
+  else auth.giveConsent(req.user.id);
   res.json({ user: auth.publicUser(auth.getUser(req.user.id)) });
 });
 
@@ -199,6 +226,30 @@ app.get('/me/videos', auth.requireUser, (req, res) => {
   res.json({ videos: list });
 });
 
+// ---------- script ----------
+
+// A person rarely needs more than a few splits; this only stops runaway use of the paid API.
+const SPLITS_PER_HOUR = 30;
+const splits = new Map(); // user id -> times
+
+app.post('/script/split', auth.requireUser, h(async (req, res) => {
+  if (!req.user.script_consent_at) throw new HttpError(403, 'Avval matn yuborishga rozilik bering.', 'consent_required');
+  const text = String(req.body?.text ?? '').trim();
+  if (!text) throw new HttpError(400, 'Ssenariy matnini yozing.');
+  if (text.length > MAX_CHARS) throw new HttpError(400, `Matn juda uzun (ko‘pi bilan ${MAX_CHARS} belgi).`);
+  if (!process.env.OPENAI_API_KEY) throw new HttpError(503, 'AI xizmati hozircha ishlamayapti. Paragraflar bo‘yicha bo‘ling.');
+  const recent = (splits.get(req.user.id) ?? []).filter((t) => Date.now() - t < 3600 * 1000);
+  if (recent.length >= SPLITS_PER_HOUR) throw new HttpError(429, 'Juda ko‘p urinish. Birozdan keyin qayta urinib ko‘ring.');
+  splits.set(req.user.id, [...recent, Date.now()]);
+
+  const scenes = await splitScript(text).catch((err) => {
+    console.error('script split failed', err);
+    return null;
+  });
+  if (!scenes) throw new HttpError(502, 'AI matnni bo‘la olmadi. Qayta urinib ko‘ring yoki paragraflar bo‘yicha bo‘ling.');
+  res.json({ scenes });
+}));
+
 // ---------- jobs ----------
 
 function requireConsent(req, res, next) {
@@ -225,6 +276,62 @@ app.post('/jobs', auth.requireUser, requireConsent, upload.single('video'), asyn
   save(job);
   res.status(201).json(publicJob(job));
 
+  await transcribeJob(job);
+});
+
+// Scenes ("Ssenariy rejimi"): create an empty job, upload each take to it, then join them.
+app.post('/jobs/scenes', auth.requireUser, requireConsent, (req, res) => {
+  const id = crypto.randomUUID();
+  const dir = path.join(DATA_DIR, id);
+  fs.mkdirSync(dir, { recursive: true });
+  const job = {
+    id, userId: req.user.id, status: 'uploading', language: req.body?.language || 'auto', dir, words: [], error: null, createdAt: Date.now(),
+  };
+  jobs.set(id, job);
+  save(job);
+  res.status(201).json(publicJob(job));
+});
+
+function uploadingJob(req, res, next) {
+  if (req.job.status !== 'uploading') return next(new HttpError(409, 'Bu video allaqachon yasalmoqda.'));
+  next();
+}
+
+app.post('/jobs/:id/takes', auth.requireUser, ownJob, uploadingJob, takeUpload.single('video'), (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'video file is required (field "video")' });
+  res.status(201).json({ takeId: req.file.filename });
+});
+
+// { takes: [takeId, …] } in scene order -> assembling -> transcribing -> transcribed.
+app.post('/jobs/:id/assemble', auth.requireUser, requireConsent, ownJob, uploadingJob, async (req, res) => {
+  const job = req.job;
+  const takes = req.body?.takes;
+  const takesDir = path.join(job.dir, 'takes');
+  if (!Array.isArray(takes) || !takes.length) return res.status(400).json({ error: 'Kamida bitta sahna kerak.' });
+  if (takes.length > MAX_TAKES) return res.status(400).json({ error: `Ko‘pi bilan ${MAX_TAKES} ta sahna qo‘shish mumkin.` });
+  const files = takes.map((t) => path.join(takesDir, path.basename(String(t))));
+  if (!files.every((f) => fs.existsSync(f) && fs.statSync(f).isFile())) return res.status(400).json({ error: 'Sahna topilmadi, qaytadan yuklang.' });
+
+  Object.assign(job, { status: 'assembling', progress: 0 });
+  save(job);
+  res.json(publicJob(job));
+
+  const started = Date.now();
+  try {
+    const input = path.join(job.dir, 'input.mp4');
+    const { scenes } = await composeTakes(files, input, (p) => (job.progress = p));
+    Object.assign(job, { status: 'transcribing', input, scenes, progress: undefined });
+    console.log(`[${job.id}] ${files.length} scenes joined in ${((Date.now() - started) / 1000).toFixed(1)}s`);
+  } catch (err) {
+    console.error(`[${job.id}] assembling failed`, err);
+    Object.assign(job, { status: 'error', error: err.message.split('\n')[0] });
+  }
+  fs.rmSync(takesDir, { recursive: true, force: true }); // the joined video replaces the takes
+  save(job);
+  if (job.status === 'transcribing') await transcribeJob(job);
+});
+
+async function transcribeJob(job) {
   try {
     Object.assign(job, await probe(job.input));
     const audio = path.join(job.dir, 'audio.mp3');
@@ -233,11 +340,11 @@ app.post('/jobs', auth.requireUser, requireConsent, upload.single('video'), asyn
     const title = result.words.slice(0, 6).map((w) => w.word).join(' ');
     Object.assign(job, { status: 'transcribed', text: result.text, title, detectedLanguage: result.language, words: result.words });
   } catch (err) {
-    console.error(`[${id}] transcription failed`, err);
+    console.error(`[${job.id}] transcription failed`, err);
     Object.assign(job, { status: 'error', error: err.message.split('\n')[0] });
   }
   save(job);
-});
+}
 
 app.get('/jobs/:id', auth.requireUser, ownJob, (req, res) => res.json(publicJob(req.job)));
 
@@ -247,7 +354,10 @@ app.delete('/jobs/:id', auth.requireUser, ownJob, (req, res) => {
 });
 
 // Source video, read by the renderer and by the app when re-opening a project.
-app.get('/jobs/:id/input', mediaAccess, (req, res) => res.sendFile(req.job.input));
+app.get('/jobs/:id/input', mediaAccess, (req, res) => {
+  if (!req.job.input) return res.status(404).json({ error: 'video not ready' });
+  res.sendFile(req.job.input);
+});
 
 async function toJpeg(file) {
   const jpg = file.replace(/\.hei[cf]$/i, '.jpg');

@@ -63,6 +63,14 @@
             ]
           },
           {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeOtherUserContent",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": [
+              "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+            ]
+          },
+          {
             "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeAudioData",
             "NSPrivacyCollectedDataTypeLinked": true,
             "NSPrivacyCollectedDataTypeTracking": false,
@@ -129,6 +137,15 @@
           "photosPermission": "Subtitr qo‘shish uchun videolaringizni tanlash imkonini beradi.",
           "cameraPermission": "Video yozib olish uchun kamera kerak.",
           "microphonePermission": "Video bilan ovoz yozish uchun mikrofon kerak."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Video yozib olish uchun kamera kerak.",
+          "microphonePermission": "Video bilan ovoz yozish uchun mikrofon kerak.",
+          "recordAudioAndroid": true,
+          "barcodeScannerEnabled": false
         }
       ],
       [

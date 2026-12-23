@@ -17,13 +17,14 @@ type Props = {
   onEdit: () => void;
   onUserChange: (u: User) => void;
   onSignOut: () => void;
+  onDeleted: () => void;
   onNewVideo: () => void;
 };
 
 const fmtDuration = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 const fmtDate = (ms: number) => new Date(ms).toLocaleDateString('uz-UZ', { day: 'numeric', month: 'short' });
 
-export function ProfileScreen({ user, onBack, onOpenVideo, onContact, onEdit, onUserChange, onSignOut, onNewVideo }: Props) {
+export function ProfileScreen({ user, onBack, onOpenVideo, onContact, onEdit, onUserChange, onSignOut, onDeleted, onNewVideo }: Props) {
   const [videos, setVideos] = useState<VideoItem[] | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -52,7 +53,7 @@ export function ProfileScreen({ user, onBack, onOpenVideo, onContact, onEdit, on
           onPress: async () => {
             try {
               await deleteAccount();
-              onSignOut();
+              onDeleted();
             } catch (e: any) {
               Alert.alert('Xatolik', e?.message ?? String(e));
             }
