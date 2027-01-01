@@ -2,15 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { buildPhrases, resolveStyle } from '../shared/captions';
-import { shiftForTrim, shiftPhrasesForTrim } from '../shared/overlays';
+import { resolveStyle } from '../shared/captions';
+import { itemsToEdit, phrasesToEdit, placeClips } from '../shared/edit';
 import { getStyle } from '../shared/styles';
+import { getTemplate, TEMPLATES } from '../shared/templates';
 import { DEFAULT_TRANSITION } from '../shared/transitions';
 import {
   downloadInput, getMe, giveConsent, Job, loadToken, mediaUrl, renderJob, setToken, setUnauthorizedHandler, uploadScenes, uploadVideo, User, VideoItem,
   waitForJob,
 } from './src/api';
 import { Button, Loading } from './src/components';
+import { autoClips, captionsFor } from './src/editor/montage';
 import { useCaptionFonts } from './src/fonts';
 import { AuthScreen } from './src/screens/AuthScreen';
 import { ContactScreen } from './src/screens/ContactScreen';
@@ -57,7 +59,9 @@ export default function App() {
   const [scenesFrom, setScenesFrom] = useState<Step>({ name: 'home' }); // where "back" leads
   const [job, setJob] = useState<Job | null>(null);
   const [session, setSession] = useState<EditorSession | null>(null);
-  const [pendingRun, setPendingRun] = useState<{ kind: ConsentKind; run: () => void } | null>(null);
+  const [pendingRun, setPendingRun] = useState<{ kind: ConsentKind; run: () => void; decline?: () => void } | null>(null);
+  const [templateId, setTemplateId] = useState(TEMPLATES[0].id);
+  const montageAsked = useRef(false); // "no" to the AI montage holds until the app is restarted
 
   // Restore the saved session on launch.
   useEffect(() => {
@@ -145,6 +149,15 @@ export default function App() {
     else setPendingRun({ kind, run });
   }
 
+  // The transcription needs its permission; the AI montage is optional and the video is made without it too.
+  function withMontage(run: () => void) {
+    withConsent('audio', () => {
+      if (user?.montageConsent || montageAsked.current || getTemplate(templateId).pace === 'off') return run();
+      montageAsked.current = true;
+      setPendingRun({ kind: 'montage', run, decline: run });
+    });
+  }
+
   async function acceptConsent() {
     const pending = pendingRun;
     if (!pending) return;
@@ -153,6 +166,7 @@ export default function App() {
       setUser((await giveConsent(pending.kind)).user);
       pending.run();
     } catch (e: any) {
+      if (pending.decline) return pending.decline(); // optional, so never in the way of the video
       Alert.alert('Xatolik', e?.message ?? String(e));
     }
   }
@@ -162,17 +176,18 @@ export default function App() {
   function openEditor(done: Job, uri: string) {
     setVideoUri(uri);
     setJob(done);
+    const t = getTemplate(templateId);
+    const clips = autoClips(done, t.pace, t);
     setSession({
-      // Captions never run over from one scene into the next.
-      phrases: done.scenes
-        ? done.scenes.flatMap((scene, i, all) =>
-            buildPhrases(done.words.filter((w) => (i === 0 || w.start >= scene.start) && (i === all.length - 1 || w.start < scene.end))),
-          )
-        : buildPhrases(done.words),
-      styleId: 'liquid-glass',
+      phrases: captionsFor(done, clips),
+      clips,
+      pace: t.pace,
+      templateId: t.id,
+      effects: { intro: t.intro, outro: t.outro },
+      styleId: t.styleId,
       overrides: {},
-      trim: { start: 0, end: done.duration ?? 0 },
       overlays: [],
+      music: null,
       transition: DEFAULT_TRANSITION,
     });
     setStep({ name: 'editor' });
@@ -208,19 +223,21 @@ export default function App() {
 
   async function handleExport() {
     if (!job || !session) return;
-    if (session.overlays.some((o) => !o.src)) {
+    if (session.overlays.some((o) => !o.src) || (session.music && !session.music.src)) {
       Alert.alert('Biroz kuting', "Qo'shilgan media hali serverga yuklanmoqda.");
       return;
     }
     setStep({ name: 'rendering', progress: 0 });
     try {
       const style = resolveStyle(getStyle(session.styleId), session.overrides);
-      const { trim } = session;
+      const placed = placeClips(session.clips, job.fps);
       await renderJob(job.id, {
         style,
-        trim,
-        phrases: shiftPhrasesForTrim(session.phrases, trim),
-        overlays: shiftForTrim(session.overlays, trim).map(({ uri, ...o }) => o),
+        clips: session.clips,
+        effects: session.effects,
+        phrases: phrasesToEdit(session.phrases, placed),
+        overlays: itemsToEdit(session.overlays, placed).map(({ uri, ...o }) => o),
+        music: session.music && { name: session.music.name, src: session.music.src, volume: session.music.volume, start: session.music.start },
         transition: session.transition ?? DEFAULT_TRANSITION,
       });
       const done = await waitForJob(job.id, ['rendering'], (j) => setStep({ name: 'rendering', progress: j.progress ?? 0 }));
@@ -255,7 +272,9 @@ export default function App() {
               {step.name === 'home' && (
                 <HomeScreen
                   user={user}
-                  onPicked={(p, l) => withConsent('audio', () => handlePicked(p, l))}
+                  templateId={templateId}
+                  onTemplate={setTemplateId}
+                  onPicked={(p, l) => withMontage(() => handlePicked(p, l))}
                   onScenes={(l) => {
                     if (l !== projectRef.current.language) updateProject(() => ({ language: l }));
                     setScenesFrom({ name: 'home' });
@@ -273,7 +292,7 @@ export default function App() {
                   onEditText={editScene}
                   onScript={() => setStep({ name: 'script' })}
                   onRecord={(id) => setStep({ name: 'record', id })}
-                  onMake={() => withConsent('audio', makeVideo)}
+                  onMake={() => withMontage(makeVideo)}
                   onNew={() => openProject(newProject(project.language))}
                   onBack={() => setStep(scenesFrom)}
                 />
@@ -304,10 +323,10 @@ export default function App() {
               )}
               {step.name === 'uploading' && <Loading title="Video yuklanmoqda…" subtitle={`${Math.round(step.progress * 100)}%`} />}
               {step.name === 'assembling' && (
-                <Loading title="Sahnalar birlashtirilmoqda…" subtitle={`Jimliklar kesilyapti · ${Math.round(step.progress * 100)}%`} />
+                <Loading title="Sahnalar birlashtirilmoqda…" subtitle={`${Math.round(step.progress * 100)}%`} />
               )}
               {step.name === 'transcribing' && (
-                <Loading title="Nutq matnga aylantirilmoqda…" subtitle="Video uzunligiga qarab bir necha soniya ketadi" />
+                <Loading title="Montaj qilinmoqda…" subtitle="Nutq matnga aylanyapti, pauza va takrorlar topilyapti" />
               )}
               {step.name === 'editor' && job && videoUri && session && (
                 <EditorScreen job={job} videoUri={videoUri} session={session} setSession={setSession} onExport={handleExport} onBack={job.scenes ? () => setStep({ name: 'scenes' }) : reset} />
@@ -370,7 +389,10 @@ export default function App() {
                   <Button title="Bosh sahifa" variant="secondary" onPress={reset} />
                 </View>
               )}
-              <ConsentModal kind={pendingRun?.kind ?? null} onAccept={acceptConsent} onCancel={() => setPendingRun(null)} />
+              <ConsentModal kind={pendingRun?.kind ?? null} onAccept={acceptConsent} onCancel={() => {
+                setPendingRun(null);
+                pendingRun?.decline?.();
+              }} />
             </>
           )}
         </SafeAreaView>

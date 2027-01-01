@@ -1,5 +1,3 @@
-import type { Phrase } from './captions';
-
 // Overlays (images, video clips) placed on top of the main video. Shared by the live
 // preview and the Remotion export, like captions.ts. Times are in seconds of the SOURCE video;
 // positions are fractions of the frame.
@@ -21,8 +19,6 @@ export type Overlay = {
   rotation: number; // degrees
   animation: OverlayAnimation;
 };
-
-export type Trim = { start: number; end: number };
 
 export const OVERLAY_ANIMATIONS: { id: OverlayAnimation; label: string }[] = [
   { id: 'none', label: "Yo'q" },
@@ -60,26 +56,4 @@ export function overlayFrame(o: Overlay, t: number) {
 export function overlaySize(o: Overlay, frameWidth: number) {
   const w = o.width * frameWidth;
   return { w, h: w / (o.aspect || 1) };
-}
-
-// Export timeline: shift everything so the trimmed start becomes 0 and drop what's cut away.
-export function shiftForTrim<T extends { start: number; end: number }>(items: T[], trim: Trim): T[] {
-  return items
-    .filter((i) => i.end > trim.start && i.start < trim.end)
-    .map((i) => ({ ...i, start: Math.max(0, i.start - trim.start), end: Math.min(trim.end, i.end) - trim.start }));
-}
-
-// Same for caption phrases, whose words carry their own timings.
-export function shiftPhrasesForTrim(phrases: Phrase[], trim: Trim): Phrase[] {
-  return phrases
-    .filter((p) => p.end > trim.start && p.start < trim.end)
-    .map((p) => ({
-      ...p,
-      start: Math.max(0, p.start - trim.start),
-      end: Math.min(trim.end, p.end) - trim.start,
-      words: p.words
-        .filter((w) => w.end > trim.start && w.start < trim.end)
-        .map((w) => ({ ...w, start: Math.max(0, w.start - trim.start), end: Math.min(trim.end, w.end) - trim.start })),
-    }))
-    .filter((p) => p.words.length);
 }

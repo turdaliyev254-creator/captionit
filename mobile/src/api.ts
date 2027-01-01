@@ -2,7 +2,10 @@ import Constants from 'expo-constants';
 import { File, Paths, UploadType } from 'expo-file-system';
 import * as SecureStore from 'expo-secure-store';
 import type { CaptionStyle, Phrase, Word } from '../../shared/captions';
-import type { Overlay, Trim } from '../../shared/overlays';
+import type { Analysis, Clip } from '../../shared/edit';
+import type { EdgeEffects } from '../../shared/effects';
+import type { Music } from '../../shared/music';
+import type { Overlay } from '../../shared/overlays';
 import type { TransitionSettings } from '../../shared/transitions';
 
 export type JobStatus = 'uploading' | 'assembling' | 'transcribing' | 'transcribed' | 'rendering' | 'done' | 'error';
@@ -21,6 +24,7 @@ export type Job = {
   progress?: number;
   videoUrl?: string;
   scenes?: { start: number; end: number }[]; // set when the video was joined from scenes
+  analysis?: Omit<Analysis, 'scenes'> & { ai?: boolean }; // for the automatic montage
   error?: string | null;
 };
 export type User = {
@@ -30,6 +34,7 @@ export type User = {
   name: string | null;
   aiConsent: boolean; // audio -> ElevenLabs
   scriptConsent: boolean; // script text -> OpenAI
+  montageConsent?: boolean; // recognised speech -> OpenAI
   createdAt: number;
   avatarUrl: string | null;
   providers: { phone: boolean; google: boolean; apple: boolean };
@@ -111,7 +116,7 @@ export const removeAvatar = () => request<{ user: User }>('/me/avatar', json('DE
 export async function uploadAvatar(uri: string, mimeType?: string): Promise<User> {
   return (await upload('/me/avatar', uri, 'file', mimeType ?? 'image/jpeg')).user;
 }
-export const giveConsent = (kind: 'audio' | 'script') => request<{ user: User }>('/me/consent', json('POST', { kind }));
+export const giveConsent = (kind: 'audio' | 'script' | 'montage') => request<{ user: User }>('/me/consent', json('POST', { kind }));
 export const splitScriptWithAi = async (text: string) => (await request<{ scenes: string[] }>('/script/split', json('POST', { text }))).scenes;
 export const deleteAccount = () => request<{ ok: true }>('/me', json('DELETE'));
 export const listVideos = () => request<{ videos: VideoItem[] }>('/me/videos');
@@ -139,7 +144,7 @@ async function upload(path: string, uri: string, fieldName: string, mimeType: st
 
 // Native multipart upload streams the file from disk instead of loading it into JS memory.
 export function uploadVideo(uri: string, mimeType: string | undefined, language: string, onProgress?: (fraction: number) => void): Promise<Job> {
-  return upload('/jobs', uri, 'video', mimeType ?? 'video/mp4', { language }, onProgress);
+  return upload('/jobs', uri, 'video', mimeType ?? 'video/mp4', { language, montage: '1' }, onProgress);
 }
 
 // Scenes are uploaded one by one to an empty job, then the server trims and joins them in the given order.
@@ -155,7 +160,7 @@ export async function uploadScenes(
       );
       takes.push(takeId);
     }
-    return await request<Job>(`/jobs/${job.id}/assemble`, json('POST', { takes }));
+    return await request<Job>(`/jobs/${job.id}/assemble`, json('POST', { takes, montage: true }));
   } catch (e) {
     deleteVideo(job.id).catch(() => {}); // the scenes are still on the phone; don't leave a half upload behind
     throw e;
@@ -184,10 +189,10 @@ export async function uploadAsset(jobId: string, uri: string, mimeType?: string)
 
 export const getJob = (id: string) => request<Job>(`/jobs/${id}`);
 
-// phrases/overlays must already be on the trimmed timeline (see shared/overlays shiftForTrim).
+// phrases/overlays must already be on the finished video's timeline (see shared/edit); clips are in source time.
 export function renderJob(
   id: string,
-  opts: { phrases: Phrase[]; style: CaptionStyle; trim: Trim; overlays: Overlay[]; transition: TransitionSettings },
+  opts: { phrases: Phrase[]; style: CaptionStyle; clips: Clip[]; effects: EdgeEffects; overlays: Overlay[]; music: Omit<Music, 'uri'> | null; transition: TransitionSettings },
 ) {
   return request<Job>(`/jobs/${id}/render`, json('POST', opts));
 }

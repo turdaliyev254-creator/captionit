@@ -23,8 +23,8 @@ function parseSilences(log, duration) {
   return silences;
 }
 
-// The part of a take to keep, given its silent ranges. Pauses in the middle are left alone.
-function speechRange(silences, duration) {
+// What is left between the silences.
+function soundsBetween(silences, duration) {
   const sounds = [];
   let t = 0;
   for (const s of silences) {
@@ -32,7 +32,12 @@ function speechRange(silences, duration) {
     t = s.end;
   }
   if (duration > t) sounds.push({ start: t, end: duration });
-  const speech = sounds.filter((s) => s.end - s.start >= CLICK);
+  return sounds;
+}
+
+// The part of a take to keep, given its silent ranges. Pauses in the middle are left alone.
+function speechRange(silences, duration) {
+  const speech = soundsBetween(silences, duration).filter((s) => s.end - s.start >= CLICK);
   if (!speech.length) return { start: 0, end: duration }; // no speech at all: keep the shot as it is
   return {
     start: Math.max(0, speech[0].start - PAD_BEFORE),
@@ -40,17 +45,30 @@ function speechRange(silences, duration) {
   };
 }
 
-async function detectSpeech(input, duration) {
+// Silent ranges of `duration` seconds from `from`; null when the whole part is silent.
+async function detectSilences(input, duration, from = 0) {
+  const part = ['-ss', from.toFixed(3), '-t', duration.toFixed(3), '-i', input, '-map', '0:a:0'];
   // The silence level follows the take's own (gated) loudness, so quiet voices aren't cut
   // and room noise still counts as silence.
-  const loudness = await ffmpeg(['-i', input, '-map', '0:a:0', '-af', 'highpass=f=80,ebur128', '-f', 'null', '-']);
+  const loudness = await ffmpeg([...part, '-af', 'highpass=f=80,ebur128', '-f', 'null', '-']);
   const lufs = Number([...loudness.matchAll(/\bI:\s+(-?[\d.]+) LUFS/g)].pop()?.[1] ?? -70);
-  if (lufs <= -60) return { start: 0, end: duration };
+  if (lufs <= -60) return null;
   const noise = Math.min(-30, Math.max(-55, lufs - 18));
   // Sound often stops a moment before the picture; padding makes that tail count as silence too.
   const filter = `highpass=f=80,apad=whole_dur=${duration.toFixed(3)},silencedetect=noise=${noise}dB:d=${MIN_SILENCE}`;
-  const log = await ffmpeg(['-i', input, '-map', '0:a:0', '-af', filter, '-f', 'null', '-']);
-  return speechRange(parseSilences(log, duration), duration);
+  const log = await ffmpeg([...part, '-af', filter, '-f', 'null', '-']);
+  return parseSilences(log, duration);
+}
+
+async function detectSpeech(input, duration) {
+  const silences = await detectSilences(input, duration);
+  return silences ? speechRange(silences, duration) : { start: 0, end: duration };
+}
+
+async function soundRanges(input, duration, from) {
+  const silences = await detectSilences(input, duration, from);
+  // The filters start with a blip of a few milliseconds, which is not in the recording.
+  return silences ? soundsBetween(silences, duration).filter((r) => r.end - r.start > 0.04) : [];
 }
 
 // Output frame: the orientation most takes use, at the size of its largest take.
@@ -105,8 +123,9 @@ async function normalizeTake(info, range, canvas, output) {
   return duration;
 }
 
-// files: take videos in scene order. Returns the joined video's info and where each scene landed in it.
-async function composeTakes(files, output, onProgress) {
+// files: take videos in scene order. Returns where each scene landed in the joined video.
+// trim: false keeps the whole takes, for the app's own montage, where every cut can be opened again.
+async function composeTakes(files, output, onProgress, { trim = true } = {}) {
   const work = fs.mkdtempSync(path.join(path.dirname(output), 'compose-'));
   try {
     const infos = [];
@@ -121,7 +140,7 @@ async function composeTakes(files, output, onProgress) {
     const scenes = [];
     let at = 0;
     for (const [i, info] of infos.entries()) {
-      const range = info.hasAudio ? await detectSpeech(info.file, info.duration) : { start: 0, end: info.duration };
+      const range = trim && info.hasAudio ? await detectSpeech(info.file, info.duration) : { start: 0, end: info.duration };
       const part = path.join(work, `${i}.mov`);
       const duration = await normalizeTake(info, range, canvas, part);
       parts.push(part);
@@ -139,4 +158,4 @@ async function composeTakes(files, output, onProgress) {
   }
 }
 
-module.exports = { composeTakes, parseSilences, speechRange, pickCanvas };
+module.exports = { composeTakes, soundRanges, parseSilences, speechRange, pickCanvas };

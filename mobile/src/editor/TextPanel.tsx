@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import type { VideoPlayer } from 'expo-video';
+import type { EditClock } from './useEditClock';
 import { activePhrase, Phrase } from '../../../shared/captions';
 import { usePlayerTime } from '../captions/usePlayerTime';
 import { colors } from '../theme';
 
 type Props = {
   phrases: Phrase[];
-  player: VideoPlayer;
+  player: EditClock;
   onChangeText: (id: string, text: string) => void;
   onDelete: (id: string) => void;
   onAdd: () => void;

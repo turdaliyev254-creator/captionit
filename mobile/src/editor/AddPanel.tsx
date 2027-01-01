@@ -1,7 +1,7 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Slider from '@react-native-community/slider';
 import { Ionicons } from '@expo/vector-icons';
-import type { VideoPlayer } from 'expo-video';
+import type { EditClock } from './useEditClock';
 import { Overlay, OVERLAY_ANIMATIONS } from '../../../shared/overlays';
 import { Chip } from '../components';
 import { colors } from '../theme';
@@ -9,7 +9,7 @@ import { colors } from '../theme';
 const fmt = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}.${Math.floor((t % 1) * 10)}`;
 
 type Props = {
-  player: VideoPlayer;
+  player: EditClock;
   selected: Overlay | null;
   onAddMedia: (kind: 'image' | 'video') => void;
   onChange: (id: string, patch: Partial<Overlay>) => void;

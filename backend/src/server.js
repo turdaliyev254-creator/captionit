@@ -15,6 +15,11 @@ const { openDb } = require('./db');
 const { createAuth, HttpError } = require('./auth');
 const { mountLegal } = require('./legal');
 const { TRANSITION_MODES } = require('./transitions');
+const { findMoments, findSpeech, cutAudio, mixMusic } = require('./montage');
+// Node runs these TypeScript files as they are (types are just skipped).
+const { placeClips, editLength } = require('../../shared/edit.ts');
+const { MUSIC_FADE_IN, MUSIC_FADE_OUT } = require('../../shared/music.ts');
+const { isEffect } = require('../../shared/effects.ts');
 
 const PORT = Number(process.env.PORT || 4000);
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, '..', 'data'));
@@ -74,6 +79,7 @@ const assetUpload = multer({
 
 // Recorded scenes waiting to be joined into one video.
 const MAX_TAKES = 20;
+const MAX_CLIPS = 300;
 const takeUpload = multer({
   storage: multer.diskStorage({
     destination: (req, file, cb) => {
@@ -188,6 +194,7 @@ app.get('/me/avatar', auth.requireUser, (req, res) => {
 // Explicit permission to send audio (or, with kind "script", script text) to a third-party AI (App Store guideline 5.1.2(i)).
 app.post('/me/consent', auth.requireUser, (req, res) => {
   if (req.body?.kind === 'script') auth.giveScriptConsent(req.user.id);
+  else if (req.body?.kind === 'montage') auth.giveMontageConsent(req.user.id);
   else auth.giveConsent(req.user.id);
   res.json({ user: auth.publicUser(auth.getUser(req.user.id)) });
 });
@@ -257,6 +264,7 @@ app.post('/jobs', auth.requireUser, requireConsent, upload.single('video'), asyn
     userId: req.user.id,
     status: 'transcribing',
     language: req.body.language || 'auto',
+    montage: req.body.montage === '1',
     dir: path.dirname(req.file.path),
     input: req.file.path,
     words: [],
@@ -303,14 +311,16 @@ app.post('/jobs/:id/assemble', auth.requireUser, requireConsent, ownJob, uploadi
   const files = takes.map((t) => path.join(takesDir, path.basename(String(t))));
   if (!files.every((f) => fs.existsSync(f) && fs.statSync(f).isFile())) return res.status(400).json({ error: 'Sahna topilmadi, qaytadan yuklang.' });
 
-  Object.assign(job, { status: 'assembling', progress: 0 });
+  // Apps from before the montage expect the silence around every scene to be gone already.
+  const montage = req.body?.montage === true;
+  Object.assign(job, { status: 'assembling', progress: 0, montage });
   save(job);
   res.json(publicJob(job));
 
   const started = Date.now();
   try {
     const input = path.join(job.dir, 'input.mp4');
-    const { scenes } = await composeTakes(files, input, (p) => (job.progress = p));
+    const { scenes } = await composeTakes(files, input, (p) => (job.progress = p), { trim: !montage });
     Object.assign(job, { status: 'transcribing', input, scenes, progress: undefined });
     console.log(`[${job.id}] ${files.length} scenes joined in ${((Date.now() - started) / 1000).toFixed(1)}s`);
   } catch (err) {
@@ -328,13 +338,26 @@ async function transcribeJob(job) {
     const audio = path.join(job.dir, 'audio.mp3');
     await extractAudio(job.input, audio);
     const result = await transcribe(audio, job.language);
+    const montage = job.montage ? await analyse(job, result.words) : undefined;
     const title = result.words.slice(0, 6).map((w) => w.word).join(' ');
-    Object.assign(job, { status: 'transcribed', text: result.text, title, detectedLanguage: result.language, words: result.words });
+    Object.assign(job, { status: 'transcribed', text: result.text, title, detectedLanguage: result.language, words: result.words, analysis: montage });
   } catch (err) {
     console.error(`[${job.id}] transcription failed`, err);
     Object.assign(job, { status: 'error', error: err.message.split('\n')[0] });
   }
   save(job);
+}
+
+// What the montage needs to know. Losing any of it only makes the montage simpler, never fails the video.
+async function analyse(job, words) {
+  const scenes = job.scenes ?? [{ start: 0, end: job.duration }];
+  const allowed = auth.hasMontageConsent(job.userId) && process.env.OPENAI_API_KEY;
+  const failed = (what) => (err) => console.error(`[${job.id}] ${what} failed`, err.message);
+  const [speech, moments] = await Promise.all([
+    job.hasAudio ? findSpeech(job.input, scenes).catch(failed('finding speech')) : [],
+    allowed ? findMoments(words, scenes).catch(failed('AI montage')) : undefined,
+  ]);
+  return { speech: speech ?? [], drops: moments?.drops ?? [], zooms: moments?.zooms ?? [], ai: !!moments };
 }
 
 app.get('/jobs/:id', auth.requireUser, ownJob, (req, res) => res.json(publicJob(req.job)));
@@ -396,7 +419,20 @@ app.post('/jobs/:id/render', auth.requireUser, ownJob, async (req, res) => {
     start: Math.max(0, Number(req.body?.trim?.start) || 0),
     end: Math.min(job.duration, Number(req.body?.trim?.end) || job.duration),
   };
-  if (trim.end - trim.start < 0.5) return res.status(400).json({ error: 'trim is too short' });
+  // The montage: ranges of the source, in order. Older apps send only a trim.
+  const sent = Array.isArray(req.body?.clips) ? req.body.clips.slice(0, MAX_CLIPS) : null;
+  const clips = placeClips(
+    (sent ?? [trim])
+      .map((c, i) => ({
+        id: String(i), start: Math.max(0, Number(c?.start) || 0), end: Math.min(job.duration, Number(c?.end) || 0),
+        zoom: ['punch', 'slow'].includes(c?.zoom) ? c.zoom : 'none', transition: isEffect(c?.transition) ? c.transition : 'none',
+      }))
+      .filter((c) => c.end - c.start > 0.05),
+    job.fps,
+  );
+  const duration = editLength(clips);
+  const effects = { intro: isEffect(req.body?.effects?.intro) ? req.body.effects.intro : 'none', outro: isEffect(req.body?.effects?.outro) ? req.body.effects.outro : 'none' };
+  if (duration < 0.5) return res.status(400).json({ error: 'trim is too short' });
   if (!Array.isArray(phrases) || !style?.font) return res.status(400).json({ error: 'phrases and style are required' });
   const transition = {
     mode: TRANSITION_MODES.includes(req.body?.transition?.mode) ? req.body.transition.mode : 'none',
@@ -407,8 +443,22 @@ app.post('/jobs/:id/render', auth.requireUser, ownJob, async (req, res) => {
 
   const output = path.join(job.dir, 'output.mp4');
   const started = Date.now();
+  const sound = path.join(job.dir, 'sound.wav');
+  const voice = path.join(job.dir, 'voice.wav');
+  const song = req.body?.music?.src ? path.join(job.dir, 'assets', path.basename(String(req.body.music.src))) : null;
+  const number = (v, min, max) => Math.min(max, Math.max(min, Number(v) || 0));
   const internal = (p) => `http://localhost:${PORT}${p}?k=${INTERNAL_KEY}`;
   try {
+    const hasAudio = (await probe(job.input)).hasAudio;
+    if (hasAudio) await cutAudio(job.input, clips, song ? voice : sound);
+    if (song) {
+      const info = await probe(song).catch(() => ({}));
+      if (!info.hasAudio) throw new Error('Musiqa faylini o‘qib bo‘lmadi. Boshqasini tanlang.');
+      await mixMusic(hasAudio ? voice : null, song, {
+        volume: number(req.body.music.volume, 0, 1), start: number(req.body.music.start, 0, Math.max(0, info.duration - 1)),
+        duration, fadeIn: MUSIC_FADE_IN, fadeOut: MUSIC_FADE_OUT,
+      }, sound);
+    }
     await renderCaptioned({
       output,
       inputProps: {
@@ -416,8 +466,10 @@ app.post('/jobs/:id/render', auth.requireUser, ownJob, async (req, res) => {
         width: job.width,
         height: job.height,
         fps: job.fps,
-        duration: trim.end - trim.start,
-        trim,
+        duration,
+        audioSrc: hasAudio || song ? internal(`/jobs/${job.id}/sound`) : undefined,
+        clips,
+        effects,
         phrases,
         style,
         overlays: await Promise.all(overlays.map(async (o) => ({ ...o, src: o.src ? internal(await ensureDrawable(job, o.src)) : undefined }))),
@@ -427,14 +479,21 @@ app.post('/jobs/:id/render', auth.requireUser, ownJob, async (req, res) => {
     });
     await makeThumbnail(output, path.join(job.dir, 'thumb.jpg')).catch((err) => console.error(`[${job.id}] thumbnail failed`, err));
     Object.assign(job, {
-      status: 'done', progress: 1, videoUrl: `/jobs/${job.id}/video`, renderedAt: Date.now(), outputDuration: trim.end - trim.start,
+      status: 'done', progress: 1, videoUrl: `/jobs/${job.id}/video`, renderedAt: Date.now(), outputDuration: duration,
     });
     console.log(`[${job.id}] rendered in ${((Date.now() - started) / 1000).toFixed(1)}s`);
   } catch (err) {
     console.error(`[${job.id}] render failed`, err);
     Object.assign(job, { status: 'error', error: err.message.split('\n')[0] });
   }
+  for (const f of [sound, voice]) fs.rmSync(f, { force: true });
   save(job);
+});
+
+app.get('/jobs/:id/sound', mediaAccess, (req, res) => {
+  const file = path.join(req.job.dir, 'sound.wav');
+  if (!fs.existsSync(file)) return res.status(404).json({ error: 'sound not ready' });
+  res.sendFile(file);
 });
 
 app.get('/jobs/:id/video', mediaAccess, (req, res) => {

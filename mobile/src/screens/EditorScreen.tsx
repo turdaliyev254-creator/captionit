@@ -3,7 +3,8 @@ import {
   Alert, KeyboardAvoidingView, LayoutChangeEvent, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View,
 } from 'react-native';
 import { useEvent } from 'expo';
-import { useVideoPlayer, VideoPlayer, VideoView } from 'expo-video';
+import { useVideoPlayer } from 'expo-video';
+import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
@@ -12,7 +13,13 @@ import { BRAND_GRADIENT } from '../ui/Gradient';
 import {
   CaptionStyle, newId, Phrase, resolveStyle, setPhraseText, StyleOverrides,
 } from '../../../shared/captions';
-import { shiftPhrasesForTrim, type Overlay, type Trim } from '../../../shared/overlays';
+import {
+  Clip, editLength, itemsToEdit, PaceId, phrasesToEdit, placeClips, resizeClip, splitClip, toSource,
+} from '../../../shared/edit';
+import type { EdgeEffects, EffectId } from '../../../shared/effects';
+import { DEFAULT_MUSIC_VOLUME, type Music } from '../../../shared/music';
+import type { Overlay } from '../../../shared/overlays';
+import type { Template } from '../../../shared/templates';
 import { DEFAULT_TRANSITION, transitionTimes, TransitionSettings } from '../../../shared/transitions';
 import { getStyle } from '../../../shared/styles';
 import { isUzbek, toNewUzbekLatin } from '../../../shared/alphabet';
@@ -22,35 +29,48 @@ import { usePlayerTime } from '../captions/usePlayerTime';
 import { AddPanel } from '../editor/AddPanel';
 import { AnimationPanel } from '../editor/AnimationPanel';
 import { ColorPanel } from '../editor/ColorPanel';
+import { EffectsPanel, EffectTarget } from '../editor/EffectsPanel';
 import { FontPanel } from '../editor/FontPanel';
+import { FxBlack, FxVideo } from '../editor/FxLayers';
 import { GlassPreview } from '../editor/GlassPreview';
+import { autoClips, phraseToSource } from '../editor/montage';
+import { MontagePanel } from '../editor/MontagePanel';
+import { MusicPanel } from '../editor/MusicPanel';
 import { OverlaysLayer } from '../editor/OverlaysLayer';
 import { StylePanel } from '../editor/StylePanel';
+import { TemplatePanel } from '../editor/TemplatePanel';
 import { TextPanel } from '../editor/TextPanel';
 import { TransitionPanel } from '../editor/TransitionPanel';
 import { Timeline } from '../editor/Timeline';
-import { TrimPanel } from '../editor/TrimPanel';
+import { EditClock, useEditClock } from '../editor/useEditClock';
+import { useMusic } from '../editor/useMusic';
 import { colors } from '../theme';
 
 export type EditorSession = {
-  phrases: Phrase[];
+  phrases: Phrase[]; // like clips and overlays, in source time
   styleId: string;
   overrides: StyleOverrides;
-  trim: Trim;
+  clips: Clip[];
+  effects: EdgeEffects;
+  templateId: string | null; // null once its montage was changed by hand
+  pace: PaceId | 'off' | null;
   overlays: Overlay[];
+  music: Music | null;
   transition?: TransitionSettings;
 };
 
-type Tab = 'style' | 'text' | 'font' | 'color' | 'animation' | 'transition' | 'trim' | 'add';
+type Tab = 'template' | 'montage' | 'effects' | 'music' | 'style' | 'text' | 'font' | 'color' | 'animation' | 'add';
 const TABS: { id: Tab; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { id: 'template', label: 'Shablon', icon: 'albums-outline' },
+  { id: 'montage', label: 'Montaj', icon: 'cut-outline' },
+  { id: 'effects', label: 'Effekt', icon: 'sparkles-outline' },
+  { id: 'music', label: 'Musiqa', icon: 'musical-notes-outline' },
   { id: 'style', label: 'Stil', icon: 'color-palette-outline' },
   { id: 'text', label: 'Matn', icon: 'text-outline' },
   { id: 'add', label: "Qo'shish", icon: 'add-circle-outline' },
-  { id: 'trim', label: 'Qirqish', icon: 'cut-outline' },
   { id: 'font', label: 'Shrift', icon: 'text' },
   { id: 'color', label: 'Rang', icon: 'color-fill-outline' },
-  { id: 'animation', label: 'Animatsiya', icon: 'sparkles-outline' },
-  { id: 'transition', label: "O'tish", icon: 'swap-horizontal-outline' },
+  { id: 'animation', label: 'Animatsiya', icon: 'pulse-outline' },
 ];
 
 type Props = {
@@ -65,25 +85,34 @@ type Props = {
 const fmt = (t: number) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
 export function EditorScreen({ job, videoUri, session, setSession, onExport, onBack }: Props) {
-  const [tab, setTab] = useState<Tab>('style');
+  const [tab, setTab] = useState<Tab>('montage');
+  const [selectedClip, setSelectedClip] = useState<string | null>(null);
+  const [target, setTarget] = useState<EffectTarget>('intro');
+  const [history, setHistory] = useState<Pick<EditorSession, 'clips' | 'pace' | 'templateId'>[]>([]);
   const [selectedOverlay, setSelectedOverlay] = useState<string | null>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
-  const { phrases, styleId, overrides, trim, overlays } = session;
+  const { styleId, overrides, effects } = session;
+  const placed = useMemo(() => placeClips(session.clips, job.fps), [session.clips, job.fps]);
+  // Everything on screen is shown on the finished video's timeline, exactly as the export gets it.
+  const phrases = useMemo(() => phrasesToEdit(session.phrases, placed), [session.phrases, placed]);
+  const overlays = useMemo(() => itemsToEdit(session.overlays, placed), [session.overlays, placed]);
+  const length = editLength(placed);
   const transition = session.transition ?? DEFAULT_TRANSITION;
   // Uzbek captions use the new Latin alphabet; text typed with o‘ / sh etc. is converted too.
   const uzbek = isUzbek(job.detectedLanguage) || isUzbek(job.language);
   const style = useMemo(() => resolveStyle(getStyle(styleId), overrides), [styleId, overrides]);
-  // Sweep times as the export computes them (trimmed timeline), moved back to source time.
   const sweeps = useMemo(
-    () => transitionTimes(shiftPhrasesForTrim(phrases, trim), transition.mode, trim.end - trim.start).map((t) => t + trim.start),
-    [phrases, trim, transition.mode],
+    () => transitionTimes(phrases, transition.mode, length),
+    [phrases, length, transition.mode],
   );
 
   const player = useVideoPlayer(videoUri, (p) => {
     p.loop = true;
-    p.currentTime = session.trim.start;
+    p.currentTime = session.clips[0]?.start ?? 0;
     p.play();
   });
+  const clock = useEditClock(player, placed);
+  const musicPlayer = useMusic(clock, session.music, length);
   const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing });
   const duration = job.duration ?? player.duration ?? 0;
 
@@ -93,20 +122,83 @@ export function EditorScreen({ job, videoUri, session, setSession, onExport, onB
   const override = (patch: StyleOverrides) => update((s) => ({ overrides: { ...s.overrides, ...patch } }));
   const updateOverlay = (id: string, patch: Partial<Overlay>) =>
     update((s) => ({ overlays: s.overlays.map((o) => (o.id === id ? { ...o, ...patch } : o)) }));
+  // Times picked in the editor are edit times; overlays are stored in source time.
+  const changeOverlay = (id: string, patch: Partial<Overlay>) =>
+    updateOverlay(id, {
+      ...patch,
+      ...(patch.start !== undefined ? { start: toSource(placed, patch.start) } : {}),
+      ...(patch.end !== undefined ? { end: toSource(placed, patch.end) } : {}),
+    });
 
-  // Playback stays inside the trimmed range.
-  const trimRef = useRef(trim);
-  trimRef.current = trim;
-  useEffect(() => {
-    const id = setInterval(() => {
-      // Only while playing: when paused the user may scrub outside to move the trim points.
-      if (!player.playing) return;
-      const t = player.currentTime;
-      const { start, end } = trimRef.current;
-      if (t >= end - 0.03 || t < start - 0.05) player.currentTime = start;
-    }, 50);
-    return () => clearInterval(id);
-  }, [player]);
+  // ---------- montage ----------
+
+  function setClips(clips: Clip[], patch: Partial<EditorSession> = { pace: null, templateId: null }) {
+    if (clips === session.clips) return;
+    setHistory((h) => [...h.slice(-29), { clips: session.clips, pace: session.pace, templateId: session.templateId }]);
+    update({ clips, ...patch });
+  }
+  function undo() {
+    const last = history[history.length - 1];
+    if (!last) return;
+    setHistory((h) => h.slice(0, -1));
+    setSelectedClip(null);
+    update(last);
+  }
+  function applyPace(pace: PaceId | 'off') {
+    // Same zooms and cut effect as now, whatever they came from.
+    const transition = (session.clips.find((c) => c.transition && c.transition !== 'none')?.transition ?? 'none') as EffectId;
+    setSelectedClip(null);
+    setClips(autoClips(job, pace, { zooms: session.clips.some((c) => c.zoom === 'punch'), transition }), { pace });
+    player.pause();
+  }
+  function applyTemplate(t: Template) {
+    setSelectedClip(null);
+    setClips(autoClips(job, t.pace, t), {
+      pace: t.pace, templateId: t.id, styleId: t.styleId, overrides: {}, effects: { intro: t.intro, outro: t.outro },
+    });
+    clock.currentTime = 0;
+    player.play();
+  }
+  function resize(id: string, edge: 'start' | 'end', t: number) {
+    const clips = resizeClip(session.clips, id, edge, t, duration);
+    setClips(clips);
+    const clip = clips.find((c) => c.id === id);
+    if (clip) player.currentTime = edge === 'start' ? clip.start + 0.01 : Math.max(clip.start, clip.end - 0.05);
+  }
+  function split() {
+    const clips = splitClip(session.clips, toSource(placed, clock.currentTime));
+    if (clips.length === session.clips.length) return Alert.alert('Bu yerdan bo‘lib bo‘lmaydi', 'Oq chiziqni bo‘lakning o‘rtasiga suring.');
+    setSelectedClip(null);
+    setClips(clips);
+  }
+  function removeClip(id: string) {
+    const at = placed.find((c) => c.id === id)?.at ?? 0;
+    player.pause();
+    player.currentTime = toSource(placed.filter((c) => c.id !== id), at);
+    setSelectedClip(null);
+    setClips(session.clips.filter((c) => c.id !== id));
+  }
+
+  // ---------- effects ----------
+
+  // The chosen cut may be gone after a change of the montage.
+  const shownTarget = target === 'intro' || target === 'outro' || (placed.length > 1 && (target === 'all' || placed.slice(1).some((c) => c.id === target))) ? target : 'intro';
+  const cutEffects = new Set(placed.slice(1).map((c) => c.transition ?? 'none'));
+  const effectValue = shownTarget === 'intro' ? effects.intro ?? 'none' : shownTarget === 'outro' ? effects.outro ?? 'none'
+    : shownTarget === 'all' ? (cutEffects.size === 1 ? [...cutEffects][0] : null) : placed.find((c) => c.id === shownTarget)?.transition ?? 'none';
+
+  // Plays the moment of the effect, so the choice is seen at once.
+  function showEffect(t: EffectTarget) {
+    const at = t === 'intro' ? 0 : t === 'outro' ? length - 1.3 : (t === 'all' ? placed[1]?.at ?? 0 : placed.find((c) => c.id === t)?.at ?? 0) - 0.7;
+    clock.currentTime = Math.max(0, at);
+    player.play();
+  }
+  function pickEffect(id: EffectId) {
+    const t = shownTarget;
+    if (t === 'intro' || t === 'outro') update((s) => ({ effects: { ...s.effects, [t]: id } }));
+    else update((s) => ({ clips: s.clips.map((c, i) => (i > 0 && (t === 'all' || c.id === t) ? { ...c, transition: id } : c)) }));
+    showEffect(t);
+  }
 
   // Fit the video frame inside the preview area.
   const aspect = (job.width ?? 9) / (job.height ?? 16);
@@ -137,10 +229,13 @@ export function EditorScreen({ job, videoUri, session, setSession, onExport, onB
   );
 
   function addPhrase() {
-    const t = player.currentTime;
+    const t = clock.currentTime;
+    const clip = placed.find((c) => t < c.at + c.end - c.start) ?? placed[placed.length - 1];
     const next = phrases.find((p) => p.start > t);
-    const end = Math.max(Math.min(t + 1.5, next ? next.start : t + 1.5, trim.end), t + 0.3);
-    const phrase: Phrase = { id: newId(), start: t, end, words: [{ word: 'Matn', start: t, end }] };
+    // A caption stays within its clip.
+    const end = Math.min(t + 1.5, next ? Math.max(next.start, t + 0.3) : t + 1.5, clip.at + clip.end - clip.start);
+    const start = Math.max(clip.at, Math.min(t, end - 0.3));
+    const phrase = phraseToSource({ id: newId(), start, end, words: [{ word: 'Matn', start, end }] }, placed);
     update((s) => ({ phrases: [...s.phrases, phrase].sort((a, b) => a.start - b.start) }));
     player.pause();
   }
@@ -151,11 +246,12 @@ export function EditorScreen({ job, videoUri, session, setSession, onExport, onB
   }
 
   function addOverlay(o: Omit<Overlay, 'id' | 'start' | 'end' | 'x' | 'y' | 'rotation' | 'animation'> & { length: number }) {
+    const videoLength = editLength(placed);
     const { length, ...rest } = o;
     // Near the end of the video, start earlier so the element still gets its full length.
-    const start = Math.max(trim.start, Math.min(player.currentTime, trim.end - length));
+    const start = Math.max(0, Math.min(clock.currentTime, videoLength - length));
     const overlay: Overlay = {
-      ...rest, id: newId(), start, end: Math.min(start + length, trim.end), x: 0.5, y: 0.35, rotation: 0, animation: 'pop',
+      ...rest, id: newId(), start: toSource(placed, start), end: toSource(placed, Math.min(start + length, videoLength)), x: 0.5, y: 0.35, rotation: 0, animation: 'pop',
     };
     update((s) => ({ overlays: [...s.overlays, overlay] }));
     setSelectedOverlay(overlay.id);
@@ -189,6 +285,22 @@ export function EditorScreen({ job, videoUri, session, setSession, onExport, onB
     }
   }
 
+  async function pickMusic() {
+    player.pause();
+    const res = await DocumentPicker.getDocumentAsync({ type: 'audio/*', copyToCacheDirectory: true });
+    const a = res.assets?.[0];
+    if (res.canceled || !a) return;
+    const mine = (m: Music | null) => m?.uri === a.uri; // another song may have been picked meanwhile
+    update((s) => ({ music: { name: a.name.replace(/\.[^.]+$/, ''), uri: a.uri, volume: s.music?.volume ?? DEFAULT_MUSIC_VOLUME, start: 0 } }));
+    try {
+      const src = await uploadAsset(job.id, a.uri, a.mimeType);
+      update((s) => ({ music: s.music && mine(s.music) ? { ...s.music, src } : s.music }));
+    } catch (e: any) {
+      Alert.alert('Musiqa yuklanmadi', e?.message ?? String(e));
+      update((s) => ({ music: mine(s.music) ? null : s.music }));
+    }
+  }
+
   const selected = overlays.find((o) => o.id === selectedOverlay) ?? null;
 
   return (
@@ -210,19 +322,20 @@ export function EditorScreen({ job, videoUri, session, setSession, onExport, onB
         {frame.w > 0 && (
           <View style={[s.frameGlow, { width: frame.w, height: frame.h }]}>
           <View style={{ width: frame.w, height: frame.h, borderRadius: 18, overflow: 'hidden' }} {...pan.panHandlers}>
-            <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls={false} />
+            <FxVideo player={player} clock={clock} clips={placed} effects={effects} width={frame.w} height={frame.h} />
             <OverlaysLayer
-              player={player}
+              player={clock}
               playing={isPlaying}
               overlays={overlays}
               selectedId={selectedOverlay}
               width={frame.w}
               height={frame.h}
               onSelect={selectOverlay}
-              onChange={updateOverlay}
+              onChange={changeOverlay}
             />
-            {sweeps.length > 0 && <LiveGlass player={player} times={sweeps} width={frame.w} height={frame.h} />}
-            <LiveCaptions player={player} phrases={phrases} style={style} width={frame.w} height={frame.h} />
+            {sweeps.length > 0 && <LiveGlass player={clock} times={sweeps} width={frame.w} height={frame.h} />}
+            <LiveCaptions player={clock} phrases={phrases} style={style} width={frame.w} height={frame.h} />
+            <FxBlack clock={clock} clips={placed} effects={effects} />
             {!isPlaying && (
               <View style={s.playOverlay} pointerEvents="none">
                 <View style={s.bigPlay}>
@@ -242,20 +355,32 @@ export function EditorScreen({ job, videoUri, session, setSession, onExport, onB
             <Ionicons name={isPlaying ? 'pause' : 'play'} size={20} color="#fff" style={isPlaying ? undefined : { marginLeft: 2 }} />
           </LinearGradient>
         </Pressable>
-        <TimeLabel player={player} duration={trim.end - trim.start} offset={trim.start} />
+        <TimeLabel player={clock} duration={length} />
       </View>
 
       <Timeline
         player={player}
+        clock={clock}
         duration={duration}
-        trim={trim}
+        clips={placed}
+        selectedClip={selectedClip}
+        onSelectClip={(id) => {
+          setSelectedClip(id);
+          if (id) setTab('montage');
+        }}
+        onResizeClip={resize}
+        onSelectCut={(id) => {
+          setTarget(id);
+          setTab('effects');
+          showEffect(id);
+        }}
         phrases={phrases}
         overlays={overlays}
         selectedOverlay={selectedOverlay}
         onSelectOverlay={selectOverlay}
         onSelectPhrase={(id) => {
           const p = phrases.find((x) => x.id === id);
-          if (p) player.currentTime = p.start + 0.01;
+          if (p) clock.currentTime = p.start + 0.01;
           setTab('text');
         }}
       />
@@ -272,20 +397,25 @@ export function EditorScreen({ job, videoUri, session, setSession, onExport, onB
             {tab === 'text' && (
               <TextPanel
                 phrases={phrases}
-                player={player}
-                onChangeText={(id, text) => update((s) => ({ phrases: s.phrases.map((p) => (p.id === id ? setPhraseText(p, text) : p)).filter((p) => p.words.length) }))}
+                player={clock}
+                onChangeText={(id, text) => {
+                  const shown = phrases.find((p) => p.id === id);
+                  if (!shown) return;
+                  const next = phraseToSource(setPhraseText(shown, text), placed);
+                  update((s) => ({ phrases: s.phrases.map((p) => (p.id === id ? next : p)).filter((p) => p.words.length) }));
+                }}
                 onDelete={(id) => update((s) => ({ phrases: s.phrases.filter((p) => p.id !== id) }))}
                 onAdd={addPhrase}
-                onSeek={(t) => { player.currentTime = t; }}
+                onSeek={(t) => { clock.currentTime = t; }}
                 normalize={uzbek ? toNewUzbekLatin : undefined}
               />
             )}
             {tab === 'add' && (
               <AddPanel
-                player={player}
+                player={clock}
                 selected={selected}
                 onAddMedia={addMedia}
-                onChange={updateOverlay}
+                onChange={changeOverlay}
                 onDelete={(id) => {
                   update((s) => ({ overlays: s.overlays.filter((o) => o.id !== id) }));
                   setSelectedOverlay(null);
@@ -293,7 +423,6 @@ export function EditorScreen({ job, videoUri, session, setSession, onExport, onB
                 onDeselect={() => setSelectedOverlay(null)}
               />
             )}
-            {tab === 'trim' && <TrimPanel player={player} duration={duration} trim={trim} onChange={(t) => update({ trim: t })} />}
             {tab === 'font' && (
               <FontPanel
                 style={style}
@@ -311,13 +440,74 @@ export function EditorScreen({ job, videoUri, session, setSession, onExport, onB
               />
             )}
             {tab === 'animation' && <AnimationPanel value={style.animation.type} onPick={(animation) => override({ animation })} />}
-            {tab === 'transition' && <TransitionPanel value={transition} onChange={(t) => update({ transition: t })} />}
+            {tab === 'template' && <TemplatePanel selected={session.templateId} onSelect={applyTemplate} />}
+            {tab === 'montage' && (
+              <MontagePanel
+                clip={placed.find((c) => c.id === selectedClip) ?? null}
+                index={placed.findIndex((c) => c.id === selectedClip)}
+                count={placed.length}
+                pace={session.pace}
+                before={duration}
+                after={length}
+                canUndo={history.length > 0}
+                onPace={applyPace}
+                onResize={(edge, by) => {
+                  const clip = session.clips.find((c) => c.id === selectedClip);
+                  if (clip) resize(clip.id, edge, clip[edge] + by);
+                }}
+                onZoom={(zoom) => setClips(session.clips.map((c) => (c.id === selectedClip ? { ...c, zoom } : c)))}
+                onSplit={split}
+                onDelete={() => selectedClip && removeClip(selectedClip)}
+                onUndo={undo}
+                onDone={() => setSelectedClip(null)}
+              />
+            )}
+            {tab === 'music' && (
+              <MusicPanel
+                music={session.music}
+                songLength={musicPlayer.duration}
+                onPick={pickMusic}
+                onChange={(patch) => {
+                  update((s) => ({ music: s.music && { ...s.music, ...patch } }));
+                  if (patch.start !== undefined) {
+                    clock.currentTime = 0; // hear the new start at once
+                    player.play();
+                  }
+                }}
+                onRemove={() => {
+                  musicPlayer.pause();
+                  update({ music: null });
+                }}
+              />
+            )}
+            {tab === 'effects' && (
+              <View style={{ gap: 20 }}>
+                <EffectsPanel
+                  clips={placed}
+                  target={shownTarget}
+                  value={effectValue}
+                  onTarget={(t) => {
+                    setTarget(t);
+                    showEffect(t);
+                  }}
+                  onPick={pickEffect}
+                />
+                <TransitionPanel value={transition} onChange={(t) => update({ transition: t })} />
+              </View>
+            )}
           </ScrollView>
         )}
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.toolbarScroll} contentContainerStyle={s.toolbar}>
           {TABS.map((t) => (
-            <Pressable key={t.id} onPress={() => setTab(t.id)} style={s.tool}>
+            <Pressable
+              key={t.id}
+              onPress={() => {
+                setTab(t.id);
+                if (t.id !== 'montage') setSelectedClip(null);
+              }}
+              style={s.tool}
+            >
               <View style={s.toolIcon}>
                 {tab === t.id && (
                   <LinearGradient colors={BRAND_GRADIENT} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[StyleSheet.absoluteFill, { borderRadius: 12 }]} />
@@ -334,18 +524,18 @@ export function EditorScreen({ job, videoUri, session, setSession, onExport, onB
 }
 
 // Only these re-render with playback time; the rest of the editor stays still.
-function LiveCaptions({ player, ...rest }: { player: VideoPlayer; phrases: Phrase[]; style: CaptionStyle; width: number; height: number }) {
+function LiveCaptions({ player, ...rest }: { player: EditClock; phrases: Phrase[]; style: CaptionStyle; width: number; height: number }) {
   const time = usePlayerTime(player);
   return <CaptionOverlay {...rest} time={time} />;
 }
 
-function LiveGlass({ player, ...rest }: { player: VideoPlayer; times: number[]; width: number; height: number }) {
+function LiveGlass({ player, ...rest }: { player: EditClock; times: number[]; width: number; height: number }) {
   const time = usePlayerTime(player);
   return <GlassPreview {...rest} time={time} />;
 }
 
-function TimeLabel({ player, duration, offset }: { player: VideoPlayer; duration: number; offset: number }) {
-  const time = Math.max(0, usePlayerTime(player, 250) - offset);
+function TimeLabel({ player, duration }: { player: EditClock; duration: number }) {
+  const time = usePlayerTime(player, 250);
   return (
     <Text style={s.time}>
       {fmt(time)} <Text style={{ color: colors.muted }}>/ {fmt(duration)}</Text>

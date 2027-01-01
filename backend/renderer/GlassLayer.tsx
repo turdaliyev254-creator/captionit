@@ -1,8 +1,9 @@
 import React from 'react';
-import { AbsoluteFill, OffthreadVideo, Sequence, useCurrentFrame, useVideoConfig } from 'remotion';
+import { AbsoluteFill, Sequence, useCurrentFrame, useVideoConfig } from 'remotion';
 import type { Phrase } from '../../shared/captions';
-import type { Trim } from '../../shared/overlays';
+import type { Placed } from '../../shared/edit';
 import { PANEL_WIDTH, panelLeft, SWEEP, transitionTimes, TransitionSettings } from '../../shared/transitions';
+import { ClipVideo } from './ClipVideo';
 
 // Glass transition for the export. A panel-sized copy of the video is drawn inside the panel and
 // run through an SVG filter: rib-shaped displacement (fluted glass), slight zoom (lens), split
@@ -59,9 +60,9 @@ const GlassFilter: React.FC<{ width: number; height: number }> = ({ width, heigh
   );
 };
 
-type PanelProps = { videoSrc: string; trimStartFrame: number; from: number; t0: number };
+type PanelProps = { videoSrc: string; clips: Placed[]; from: number; t0: number };
 
-const Panel: React.FC<PanelProps> = ({ videoSrc, trimStartFrame, from, t0 }) => {
+const Panel: React.FC<PanelProps> = ({ videoSrc, clips, from, t0 }) => {
   const frame = useCurrentFrame(); // relative to this sweep's Sequence
   const { fps, width, height } = useVideoConfig();
   const g = geometry(width, height);
@@ -85,7 +86,7 @@ const Panel: React.FC<PanelProps> = ({ videoSrc, trimStartFrame, from, t0 }) => 
           position: 'absolute', left: g.margin - x, top: 0, width, height,
           transform: `scale(${LENS_ZOOM})`, transformOrigin: `${x + g.band / 2}px 50%`,
         }}>
-          <OffthreadVideo src={videoSrc} muted trimBefore={trimStartFrame + from} style={{ width, height }} />
+          <ClipVideo src={videoSrc} clips={clips} offset={from} />
         </div>
       </div>
       {/* Frosting, fresnel glow at the edges, bright rim and two diagonal light streaks. */}
@@ -105,17 +106,16 @@ const Panel: React.FC<PanelProps> = ({ videoSrc, trimStartFrame, from, t0 }) => 
 
 type Props = {
   videoSrc: string;
-  trim: Trim;
+  clips: Placed[];
   phrases: Phrase[];
   transition?: TransitionSettings;
 };
 
-export const GlassLayer: React.FC<Props> = ({ videoSrc, trim, phrases, transition }) => {
+export const GlassLayer: React.FC<Props> = ({ videoSrc, clips, phrases, transition }) => {
   const { fps, width, height, durationInFrames } = useVideoConfig();
   if (!transition || transition.mode === 'none') return null;
   const times = transitionTimes(phrases, transition.mode, durationInFrames / fps);
   if (!times.length) return null;
-  const trimStartFrame = Math.round((trim?.start ?? 0) * fps);
   const sweepFrames = Math.ceil(SWEEP * fps) + 1;
 
   return (
@@ -125,7 +125,7 @@ export const GlassLayer: React.FC<Props> = ({ videoSrc, trim, phrases, transitio
         const from = Math.round(t0 * fps);
         return (
           <Sequence key={`g${t0}`} from={from} durationInFrames={sweepFrames} layout="none">
-            <Panel videoSrc={videoSrc} trimStartFrame={trimStartFrame} from={from} t0={from / fps} />
+            <Panel videoSrc={videoSrc} clips={clips} from={from} t0={from / fps} />
           </Sequence>
         );
       })}

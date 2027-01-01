@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { GestureResponderEvent, PanResponder, StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
-import { useVideoPlayer, VideoPlayer, VideoView } from 'expo-video';
+import { useVideoPlayer, VideoView } from 'expo-video';
 import { Overlay, overlayFrame, overlaySize } from '../../../shared/overlays';
 import { usePlayerTime } from '../captions/usePlayerTime';
 import { colors } from '../theme';
+import type { EditClock } from './useEditClock';
 
 type Props = {
-  player: VideoPlayer;
+  player: EditClock;
   playing: boolean;
   overlays: Overlay[];
   selectedId: string | null;

@@ -1,7 +1,7 @@
 // Public legal & support pages (App Store needs Privacy Policy and Support URLs).
 // Each page has Uzbek and English versions.
 
-const UPDATED = '2026-yil 23-dekabr / December 23, 2026';
+const UPDATED = '2027-yil 1-yanvar / January 1, 2027';
 const CONTACT = {
   phone: '+998 99 913 97 57',
   phoneHref: 'tel:+998999139757',
@@ -47,7 +47,7 @@ const privacy = page('Maxfiylik siyosati / Privacy Policy', `
 <h3>1. Qanday ma’lumotlarni yig‘amiz</h3>
 <ul>
 <li><b>Akkaunt ma’lumotlari:</b> telefon raqamingiz (SMS orqali kirishda), yoki Google / Apple akkauntingiz identifikatori, elektron pochtangiz va ismingiz (ushbu xizmatlar bizga taqdim etgan hajmda). Apple orqali kirishda pochtani yashirishingiz mumkin.</li>
-<li><b>Siz yuklagan kontent:</b> videolar va yozib olingan sahnalar, ulardan ajratilgan audio, avtomatik matn (transkripsiya), siz qo‘shgan rasm va videolar, tahrirlash sozlamalari va tayyor videolar.</li>
+<li><b>Siz yuklagan kontent:</b> videolar va yozib olingan sahnalar, ulardan ajratilgan audio, avtomatik matn (transkripsiya), siz qo‘shgan rasm, video va musiqalar, tahrirlash sozlamalari va tayyor videolar.</li>
 <li><b>Texnik ma’lumotlar:</b> xizmat ishlashi va xavfsizligi uchun zarur bo‘lgan server loglari (IP manzil, so‘rov vaqti, xatoliklar).</li>
 </ul>
 <p>Biz reklama maqsadida kuzatuv qilmaymiz, reklama identifikatorlaridan foydalanmaymiz va ma’lumotlaringizni sotmaymiz.</p>
@@ -62,9 +62,10 @@ const privacy = page('Maxfiylik siyosati / Privacy Policy', `
 <h3>3. Sun’iy intellekt va uchinchi tomon xizmatlari</h3>
 <p>Nutqni matnga aylantirish uchun videongizning <b>faqat audio qismi</b> uchinchi tomon sun’iy intellekt xizmatiga yuboriladi. Bu ilovada birinchi marta video yuklashdan oldin sizdan alohida rozilik so‘raladi va siz rozilik bermasangiz, audio yuborilmaydi.</p>
 <p>Ssenariy matningiz telefoningizda saqlanadi. U faqat siz <b>«AI bilan bo‘lish»</b> tugmasini bosganingizda va alohida rozilik berganingizdan keyin OpenAI xizmatiga yuboriladi. Serverlarimiz bu matnni saqlamaydi. Paragraflar bo‘yicha bo‘lish telefonning o‘zida, matn hech qayerga yuborilmasdan bajariladi.</p>
+<p><b>Aqlli montaj:</b> takror aytilgan gaplarni, ortiqcha so‘zlarni va muhim joylarni topish uchun videongizdagi nutqning <b>matni</b> (transkripsiya) OpenAI xizmatiga yuboriladi. Buning uchun ham alohida rozilik so‘raladi. Rozi bo‘lmasangiz, matn yuborilmaydi va montaj oddiy qoidalar bo‘yicha bajariladi.</p>
 <ul>
 <li><b>ElevenLabs, Inc.</b> (AQSh) — nutqni matnga aylantirish (asosiy);</li>
-<li><b>OpenAI, L.L.C.</b> (AQSh) — ssenariyni sahnalarga bo‘lish; nutqni matnga aylantirish (zaxira, faqat ayrim tillar uchun);</li>
+<li><b>OpenAI, L.L.C.</b> (AQSh) — ssenariyni sahnalarga bo‘lish; nutq matni bo‘yicha aqlli montaj; nutqni matnga aylantirish (zaxira, faqat ayrim tillar uchun);</li>
 <li><b>Railway Corporation</b> — serverlar va ma’lumotlarni saqlash (hosting);</li>
 <li><b>Eskiz.uz</b> (O‘zbekiston) — SMS tasdiqlash kodini yetkazish;</li>
 <li><b>Google LLC, Apple Inc.</b> — siz tanlagan holda tizimga kirish.</li>
@@ -101,7 +102,7 @@ ${contactHtml}
 <h3>1. Information we collect</h3>
 <ul>
 <li><b>Account data:</b> your phone number (SMS sign-in), or your Google / Apple account identifier, email address and name as provided by those services. With Sign in with Apple you may hide your email.</li>
-<li><b>Content you provide:</b> videos and recorded scenes, the audio extracted from them, automatic transcripts, images and clips you add, editing settings and the finished videos.</li>
+<li><b>Content you provide:</b> videos and recorded scenes, the audio extracted from them, automatic transcripts, images, clips and music you add, editing settings and the finished videos.</li>
 <li><b>Technical data:</b> server logs needed to run and secure the Service (IP address, request time, errors).</li>
 </ul>
 <p>We do not track you for advertising, do not use advertising identifiers and do not sell your data.</p>
@@ -116,9 +117,10 @@ ${contactHtml}
 <h3>3. Artificial intelligence and third-party services</h3>
 <p>To transcribe speech, <b>only the audio track</b> of your video is sent to a third-party AI service. The app asks for your explicit permission before your first upload; without it no audio is sent.</p>
 <p>Your script is kept on your phone. It is sent to OpenAI only when you tap <b>“AI bilan bo‘lish”</b> (split with AI) and have given separate permission. Our servers do not store it. Splitting by paragraphs happens on the phone and sends nothing.</p>
+<p><b>Smart montage:</b> to find repeated attempts, filler words and important moments, the <b>text</b> (transcript) of the speech in your video is sent to OpenAI. The app asks for separate permission for this. Without it no text is sent and the montage follows simple rules.</p>
 <ul>
 <li><b>ElevenLabs, Inc.</b> (USA) — speech-to-text (primary);</li>
-<li><b>OpenAI, L.L.C.</b> (USA) — splitting scripts into scenes; speech-to-text (fallback for some languages);</li>
+<li><b>OpenAI, L.L.C.</b> (USA) — splitting scripts into scenes; smart montage based on the transcript; speech-to-text (fallback for some languages);</li>
 <li><b>Railway Corporation</b> — servers and storage (hosting);</li>
 <li><b>Eskiz.uz</b> (Uzbekistan) — delivery of SMS verification codes;</li>
 <li><b>Google LLC, Apple Inc.</b> — sign-in, if you choose it.</li>

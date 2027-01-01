@@ -4,7 +4,7 @@ import { openPrivacy } from '../links';
 import { colors } from '../theme';
 import { GlassCard, GradientButton } from './Gradient';
 
-export type ConsentKind = 'audio' | 'script';
+export type ConsentKind = 'audio' | 'script' | 'montage';
 
 // Explicit permission before audio or a script goes to a third-party AI (App Store guideline 5.1.2(i)).
 export function ConsentModal({ kind, onAccept, onCancel }: { kind: ConsentKind | null; onAccept: () => void; onCancel: () => void }) {
@@ -29,6 +29,18 @@ export function ConsentModal({ kind, onAccept, onCancel }: { kind: ConsentKind |
                 <Point text="Rozi bo‘lmasangiz, paragraf bo‘yicha bo‘lish ishlayveradi" />
               </View>
             </>
+          ) : kind === 'montage' ? (
+            <>
+              <Text style={s.title}>Aqlli montaj</Text>
+              <Text style={s.body}>
+                Takror gaplar va muhim joylarni topish uchun videodagi <Text style={s.bold}>nutqingiz matni</Text>{' '}
+                <Text style={s.bold}>OpenAI</Text> (AQSh) sun’iy intellektiga yuboriladi. Video va ovoz yuborilmaydi.
+              </Text>
+              <View style={s.points}>
+                <Point text="Matn faqat montaj uchun ishlatiladi" />
+                <Point text="Rozi bo‘lmasangiz ham pauzalar kesiladi" />
+              </View>
+            </>
           ) : (
             <>
               <Text style={s.title}>Ovozni matnga aylantirish</Text>
@@ -47,7 +59,7 @@ export function ConsentModal({ kind, onAccept, onCancel }: { kind: ConsentKind |
           </Pressable>
           <GradientButton style={{ marginTop: 18, alignSelf: 'stretch' }} title="Roziman, davom etish" onPress={onAccept} />
           <Pressable onPress={onCancel} style={s.cancel} hitSlop={8}>
-            <Text style={s.cancelText}>Bekor qilish</Text>
+            <Text style={s.cancelText}>{kind === 'montage' ? 'AI’siz davom etish' : 'Bekor qilish'}</Text>
           </Pressable>
         </GlassCard>
       </View>

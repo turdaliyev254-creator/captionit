@@ -48,6 +48,8 @@ function createAuth({ db, dataDir }) {
     setAvatar: db.prepare('UPDATE users SET avatar_at = ? WHERE id = ?'),
     setConsent: db.prepare('UPDATE users SET ai_consent_at = ? WHERE id = ?'),
     setScriptConsent: db.prepare('UPDATE users SET script_consent_at = ? WHERE id = ?'),
+    setMontageConsent: db.prepare('UPDATE users SET montage_consent_at = ? WHERE id = ?'),
+    montageConsent: db.prepare('SELECT montage_consent_at FROM users WHERE id = ?'),
     deleteUser: db.prepare('DELETE FROM users WHERE id = ?'),
     otpGet: db.prepare('SELECT * FROM otp_codes WHERE phone = ?'),
     otpPut: db.prepare('INSERT OR REPLACE INTO otp_codes (phone, code_hash, expires_at, attempts, sent_at) VALUES (?, ?, ?, 0, ?)'),
@@ -57,7 +59,7 @@ function createAuth({ db, dataDir }) {
 
   function publicUser(u) {
     return {
-      id: u.id, phone: u.phone, email: u.email, name: u.name, aiConsent: !!u.ai_consent_at, scriptConsent: !!u.script_consent_at, createdAt: u.created_at,
+      id: u.id, phone: u.phone, email: u.email, name: u.name, aiConsent: !!u.ai_consent_at, scriptConsent: !!u.script_consent_at, montageConsent: !!u.montage_consent_at, createdAt: u.created_at,
       avatarUrl: u.avatar_at ? `/me/avatar?v=${u.avatar_at}` : null,
       providers: { phone: !!u.phone, google: !!u.google_sub, apple: !!u.apple_sub },
     };
@@ -206,6 +208,8 @@ function createAuth({ db, dataDir }) {
     setAvatar: (id, at) => q.setAvatar.run(at, id),
     giveConsent: (id) => q.setConsent.run(Date.now(), id),
     giveScriptConsent: (id) => q.setScriptConsent.run(Date.now(), id),
+    giveMontageConsent: (id) => q.setMontageConsent.run(Date.now(), id),
+    hasMontageConsent: (id) => !!q.montageConsent.get(id)?.montage_consent_at,
     deleteUser: (id) => q.deleteUser.run(id),
     getUser: (id) => q.userById.get(id),
   };

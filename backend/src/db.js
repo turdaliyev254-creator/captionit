@@ -28,6 +28,7 @@ function openDb(dataDir) {
   const cols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
   if (!cols.includes('avatar_at')) db.exec('ALTER TABLE users ADD COLUMN avatar_at INTEGER');
   if (!cols.includes('script_consent_at')) db.exec('ALTER TABLE users ADD COLUMN script_consent_at INTEGER');
+  if (!cols.includes('montage_consent_at')) db.exec('ALTER TABLE users ADD COLUMN montage_consent_at INTEGER');
   return db;
 }
 

@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
-import type { VideoPlayer } from 'expo-video';
 
 // Reads the player's position every animation frame (or every `intervalMs`) and re-renders only
 // the component that calls it. Keep callers small: the whole editor must not re-render at 60 fps.
-export function usePlayerTime(player: VideoPlayer, intervalMs?: number) {
+export function usePlayerTime(player: { currentTime: number }, intervalMs?: number) {
   const [time, setTime] = useState(0);
   useEffect(() => {
     let last = -1;
