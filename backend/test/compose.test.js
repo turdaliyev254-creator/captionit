@@ -9,6 +9,15 @@ const { ffmpeg, probe } = require('../src/media');
 const near = (actual, expected, tolerance, what) =>
   assert.ok(Math.abs(actual - expected) <= tolerance, `${what}: ${actual}, expected ${expected} ± ${tolerance}`);
 
+// Marks the video track (the first one) as turned by 90 degrees. Written by hand because every
+// ffmpeg version has its own option for it.
+function rotateFlag(file) {
+  const data = fs.readFileSync(file);
+  const matrix = data.indexOf('tkhd') + 44;
+  [0, 0x10000, 0, -0x10000, 0, 0, 360 * 0x10000, 0, 0x40000000].forEach((v, i) => data.writeInt32BE(v, matrix + i * 4));
+  fs.writeFileSync(file, data);
+}
+
 test('reads silencedetect output, including silence that runs to the end', () => {
   const log = '[x] silence_start: -0.01\n[x] silence_end: 1.2 | silence_duration: 1.21\n[x] silence_start: 3.5\n';
   assert.deepEqual(parseSilences(log, 5), [{ start: 0, end: 1.2 }, { start: 3.5, end: 5 }]);
@@ -50,8 +59,10 @@ test('joins takes of different size, frame rate and sound into one in-sync video
     const portrait = await take('a.mp4', { size: '360x640', fps: 30, length: 4, on: 1.02, off: 3.02, sound: 3.5 });
     const landscape = await take('b.mov', { size: '640x360', fps: 60, length: 3, on: 0.8, off: 2, rate: 44100, extra: ['-ac', '1'] });
     // Stored sideways with a rotation flag, like phone recordings.
-    const rotated = path.join(dir, 'c.mp4');
-    await ffmpeg(['-y', '-display_rotation', '90', '-i', await take('c0.mp4', { size: '640x360', fps: 25, length: 3, on: 1, off: 2 }), '-c', 'copy', rotated]);
+    const rotated = await take('c.mp4', { size: '640x360', fps: 25, length: 3, on: 1, off: 2 });
+    rotateFlag(rotated);
+    const flagged = await probe(rotated);
+    assert.equal(`${flagged.width}x${flagged.height}`, '360x640', 'rotation flag is read');
     const mute = path.join(dir, 'd.mp4');
     await ffmpeg(['-y', '-i', portrait, '-an', '-c', 'copy', '-t', '1', mute]);
 

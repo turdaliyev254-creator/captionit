@@ -23,7 +23,8 @@ import { RecordScreen } from './src/screens/RecordScreen';
 import { ScenesScreen } from './src/screens/ScenesScreen';
 import { ScriptScreen } from './src/screens/ScriptScreen';
 import { VideoScreen } from './src/screens/VideoScreen';
-import { deleteProject, EMPTY_PROJECT, keepTake, loadProject, saveProject, Scene, SceneProject, takeUri } from './src/scenes/store';
+import { editScript } from './src/scenes/script';
+import { deleteAllProjects, deleteProject, isRecordable, keepTake, listProjects, newProject, newSceneId, saveProject, Scene, SceneProject, takeUri } from './src/scenes/store';
 import { colors } from './src/theme';
 import { ConsentKind, ConsentModal } from './src/ui/ConsentModal';
 import { GradientBackground } from './src/ui/GradientBackground';
@@ -51,9 +52,9 @@ export default function App() {
   const [authChecked, setAuthChecked] = useState(false);
   const [step, setStep] = useState<Step>({ name: 'home' });
   const [videoUri, setVideoUri] = useState<string | null>(null);
-  const [project, setProject] = useState<SceneProject>(EMPTY_PROJECT);
+  const [project, setProject] = useState<SceneProject>(() => newProject());
   const projectRef = useRef(project);
-  const [sceneLanguage, setSceneLanguage] = useState('uz');
+  const [scenesFrom, setScenesFrom] = useState<Step>({ name: 'home' }); // where "back" leads
   const [job, setJob] = useState<Job | null>(null);
   const [session, setSession] = useState<EditorSession | null>(null);
   const [pendingRun, setPendingRun] = useState<{ kind: ConsentKind; run: () => void } | null>(null);
@@ -72,20 +73,24 @@ export default function App() {
     })();
   }, []);
 
-  // The scene project of the signed-in user, kept on the phone.
+  // Scene projects of the signed-in user are kept on the phone; the last one is opened.
   const userId = user?.id;
   useEffect(() => {
-    projectRef.current = userId ? loadProject(userId) : EMPTY_PROJECT;
-    setProject(projectRef.current);
+    openProject((userId && listProjects(userId)[0]) || newProject());
   }, [userId]);
+
+  function openProject(p: SceneProject) {
+    projectRef.current = p;
+    setProject(p);
+  }
 
   function updateProject(patch: (p: SceneProject) => Partial<SceneProject>) {
     if (!userId) return;
-    const next = { ...projectRef.current, ...patch(projectRef.current) };
-    projectRef.current = next;
-    setProject(next);
+    const before = projectRef.current;
+    const next = { ...before, ...patch(before), updatedAt: Date.now() };
+    openProject(next);
     try {
-      saveProject(userId, next);
+      saveProject(userId, before, next);
     } catch (e: any) {
       Alert.alert('Telefonga saqlab bo‘lmadi', e?.message ?? String(e));
     }
@@ -103,8 +108,22 @@ export default function App() {
   // The first scene after this one that still has to be recorded.
   const nextToRecord = (id: string) => {
     const { scenes } = projectRef.current;
-    return scenes.slice(scenes.findIndex((s) => s.id === id) + 1).find((s) => s.text && !s.take);
+    return scenes.slice(scenes.findIndex((s) => s.id === id) + 1).find((s) => isRecordable(s) && !s.take);
   };
+
+  // Adds a scene (id null) or changes the text of one. The text is optional.
+  function editScene(id: string | null, text: string) {
+    updateProject((p) => {
+      const before = p.scenes.find((s) => s.id === id)?.text ?? '';
+      const value = text || undefined;
+      return {
+        script: editScript(p.script, before, text),
+        scenes: id
+          ? p.scenes.map((s) => (s.id === id ? { ...s, text: value, manual: true } : s))
+          : [...p.scenes, { id: newSceneId(), text: value, manual: true }],
+      };
+    });
+  }
 
   async function signIn(token: string, u: User) {
     await setToken(token);
@@ -176,7 +195,7 @@ export default function App() {
     const takes = project.scenes.flatMap((s) => (s.take ? [{ uri: takeUri(userId, s.take), mimeType: s.take.mimeType }] : []));
     setStep({ name: 'uploading', progress: 0 });
     try {
-      const uploaded = await uploadScenes(takes, sceneLanguage, showUpload);
+      const uploaded = await uploadScenes(takes, project.language, showUpload);
       setStep({ name: 'assembling', progress: 0 });
       const done = await waitForJob(uploaded.id, ['assembling', 'transcribing'], (j) =>
         setStep(j.status === 'assembling' ? { name: 'assembling', progress: j.progress ?? 0 } : { name: 'transcribing' }),
@@ -238,7 +257,8 @@ export default function App() {
                   user={user}
                   onPicked={(p, l) => withConsent('audio', () => handlePicked(p, l))}
                   onScenes={(l) => {
-                    setSceneLanguage(l);
+                    if (l !== projectRef.current.language) updateProject(() => ({ language: l }));
+                    setScenesFrom({ name: 'home' });
                     setStep({ name: 'scenes' });
                   }}
                   onProfile={() => setStep({ name: 'profile' })}
@@ -246,13 +266,16 @@ export default function App() {
               )}
               {step.name === 'scenes' && (
                 <ScenesScreen
+                  key={project.id}
                   userId={user.id}
                   scenes={project.scenes}
                   setScenes={setScenes}
+                  onEditText={editScene}
                   onScript={() => setStep({ name: 'script' })}
                   onRecord={(id) => setStep({ name: 'record', id })}
                   onMake={() => withConsent('audio', makeVideo)}
-                  onBack={() => setStep({ name: 'home' })}
+                  onNew={() => openProject(newProject(project.language))}
+                  onBack={() => setStep(scenesFrom)}
                 />
               )}
               {step.name === 'script' && (
@@ -295,7 +318,7 @@ export default function App() {
                   videoUrl={step.videoUrl}
                   onEditAgain={() => setStep({ name: 'editor' })}
                   onNew={() => {
-                    if (job?.scenes) updateProject(() => ({ script: '', scenes: [] }));
+                    if (job?.scenes) openProject(newProject(project.language)); // the finished one stays in the profile
                     reset();
                   }}
                   onProfile={() => setStep({ name: 'profile' })}
@@ -306,12 +329,21 @@ export default function App() {
                   user={user}
                   onBack={() => setStep({ name: 'home' })}
                   onOpenVideo={(v) => setStep({ name: 'video', video: v })}
+                  onOpenProject={(p) => {
+                    openProject(p);
+                    setScenesFrom({ name: 'profile' });
+                    setStep({ name: 'scenes' });
+                  }}
+                  onDeleteProject={(p) => {
+                    deleteProject(user.id, p);
+                    if (p.id === projectRef.current.id) openProject(newProject(p.language));
+                  }}
                   onContact={() => setStep({ name: 'contact', back: { name: 'profile' } })}
                   onEdit={() => setStep({ name: 'editProfile' })}
                   onUserChange={setUser}
                   onSignOut={signOut}
                   onDeleted={() => {
-                    deleteProject(user.id);
+                    deleteAllProjects(user.id);
                     signOut();
                   }}
                   onNewVideo={reset}

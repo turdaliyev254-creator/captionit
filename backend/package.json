@@ -13,9 +13,9 @@
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
-    "@remotion/bundler": "^4.0.529",
-    "@remotion/google-fonts": "^4.0.529",
-    "@remotion/renderer": "^4.0.529",
+    "@remotion/bundler": "4.0.553",
+    "@remotion/google-fonts": "4.0.553",
+    "@remotion/renderer": "4.0.553",
     "cors": "^2.8.6",
     "dotenv": "^18.0.4",
     "express": "^5.2.1",
@@ -27,10 +27,13 @@
     "openai": "^7.23.0",
     "react": "^19.2.3",
     "react-dom": "^19.2.3",
-    "remotion": "^4.0.529"
+    "remotion": "4.0.553"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",
     "typescript": "^7.0.2"
+  },
+  "overrides": {
+    "ws": "^8.23.4"
   }
 }

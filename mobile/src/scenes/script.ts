@@ -13,6 +13,16 @@ export function splitParagraphs(script: string): string[] {
   return clean.split(separator).map((p) => p.trim()).filter(Boolean);
 }
 
+// Keeps the script in step with a scene whose text was added or edited in the list, so that
+// splitting the script again finds the same scenes.
+export function editScript(script: string, before: string, after: string): string {
+  if (before && script.includes(before)) return script.replace(before, () => after);
+  if (!after) return script;
+  // A script split by single lines needs empty lines once a longer scene may join it.
+  const spaced = /\n[ \t]*\n/.test(script) ? script : script.replace(/\n/g, '\n\n');
+  return [spaced.trim(), after].filter(Boolean).join('\n\n');
+}
+
 export function readingSeconds(text: string, speed: SpeedId) {
   const words = text.split(/\s+/).filter(Boolean).length;
   const { wpm } = SPEEDS.find((s) => s.id === speed)!;
