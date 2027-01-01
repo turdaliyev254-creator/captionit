@@ -2,8 +2,5 @@
 node_modules/
 .env
 
-# Commercial font (licensed separately), keep out of git
-shared/fonts/gilroy/
-
-# Transition sounds (licensed separately), keep out of git; uploaded with `railway up --no-gitignore`
-backend/sfx/*.wav
+# No longer used; commercial font files may remain in old checkouts and must not be committed.
+shared/fonts/

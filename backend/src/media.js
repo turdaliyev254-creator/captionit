@@ -12,12 +12,20 @@ function run(bin, args) {
   });
 }
 
+// Runs ffmpeg and returns its log, where analysis filters (silencedetect, ebur128) print their results.
+function ffmpeg(args) {
+  return new Promise((resolve, reject) => {
+    execFile(ffmpegPath, ['-hide_banner', '-nostats', ...args], { maxBuffer: 1024 * 1024 * 50 }, (err, stdout, stderr) => {
+      if (err) return reject(new Error(`ffmpeg: ${stderr.trim().split('\n').pop() || err.code}\n${stderr.slice(-2000)}`));
+      resolve(stderr);
+    });
+  });
+}
+
 async function probe(file) {
-  const out = await run(ffprobePath, [
-    '-v', 'error', '-select_streams', 'v:0', '-show_streams', '-show_format', '-of', 'json', file,
-  ]);
+  const out = await run(ffprobePath, ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', file]);
   const data = JSON.parse(out);
-  const s = data.streams[0] || {};
+  const s = data.streams.find((x) => x.codec_type === 'video') || {};
   let { width, height } = s;
   // Phone videos are often stored landscape with a rotation flag.
   const sideRotation = (s.side_data_list || []).find((d) => d.rotation !== undefined)?.rotation;
@@ -25,7 +33,7 @@ async function probe(file) {
   if (rotation === 90 || rotation === 270) [width, height] = [height, width];
   const [num, den] = String(s.avg_frame_rate || s.r_frame_rate || '30/1').split('/').map(Number);
   const fps = Math.min(30, Math.max(1, Math.round(num / (den || 1)) || 30));
-  return { width, height, fps, duration: Number(data.format?.duration || 0) };
+  return { width, height, fps, duration: Number(data.format?.duration || 0), hasAudio: data.streams.some((x) => x.codec_type === 'audio') };
 }
 
 // 16 kHz mono mp3 keeps uploads to the transcription API small.
@@ -43,4 +51,4 @@ function makeAvatar(input, output) {
   return run(ffmpegPath, ['-y', '-i', input, '-frames:v', '1', '-vf', "crop='min(iw,ih)':'min(iw,ih)',scale=512:512", '-q:v', '3', output]);
 }
 
-module.exports = { probe, extractAudio, makeThumbnail, makeAvatar };
+module.exports = { ffmpeg, probe, extractAudio, makeThumbnail, makeAvatar };

@@ -19,8 +19,6 @@ import type { FontFamily } from '../../shared/captions';
 
 // Keys double as React Native fontFamily names.
 const FONT_FILES = {
-  Gilroy_500Medium: require('../../shared/fonts/gilroy/Gilroy-Medium.ttf'),
-  Gilroy_600SemiBold: require('../../shared/fonts/gilroy/Gilroy-Semibold.ttf'),
   Inter_600SemiBold, Inter_800ExtraBold, Poppins_700Bold, Poppins_800ExtraBold,
   Montserrat_800ExtraBold, Montserrat_900Black, Anton_400Regular, BebasNeue_400Regular,
   Bangers_400Regular, Rubik_800ExtraBold, PlayfairDisplay_700Bold_Italic, PermanentMarker_400Regular,

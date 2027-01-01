@@ -4,8 +4,11 @@ import { openPrivacy } from '../links';
 import { colors } from '../theme';
 import { GlassCard, GradientButton } from './Gradient';
 
-// Explicit permission before any audio goes to a third-party AI (App Store guideline 5.1.2(i)).
-export function ConsentModal({ visible, onAccept, onCancel }: { visible: boolean; onAccept: () => void; onCancel: () => void }) {
+export type ConsentKind = 'audio' | 'script';
+
+// Explicit permission before audio or a script goes to a third-party AI (App Store guideline 5.1.2(i)).
+export function ConsentModal({ kind, onAccept, onCancel }: { kind: ConsentKind | null; onAccept: () => void; onCancel: () => void }) {
+  const visible = kind !== null;
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
       <View style={s.backdrop}>
@@ -13,16 +16,32 @@ export function ConsentModal({ visible, onAccept, onCancel }: { visible: boolean
           <View style={s.icon}>
             <Ionicons name="shield-checkmark" size={28} color="#fff" />
           </View>
-          <Text style={s.title}>Ovozni matnga aylantirish</Text>
-          <Text style={s.body}>
-            Subtitr yaratish uchun videongizning <Text style={s.bold}>faqat ovozi</Text> nutqni tanish xizmati —{' '}
-            <Text style={s.bold}>ElevenLabs</Text> (AQSh) sun’iy intellektiga yuboriladi. Video tasviri yuborilmaydi.
-          </Text>
-          <View style={s.points}>
-            <Point text="Ovoz faqat matnga aylantirish uchun ishlatiladi" />
-            <Point text="Videolaringizni istalgan vaqtda o‘chirishingiz mumkin" />
-            <Point text="Rozilikni sozlamalarda qaytarib olish mumkin" />
-          </View>
+          {kind === 'script' ? (
+            <>
+              <Text style={s.title}>Ssenariyni AI bilan bo‘lish</Text>
+              <Text style={s.body}>
+                Sahnalarga bo‘lish uchun <Text style={s.bold}>ssenariy matningiz</Text> <Text style={s.bold}>OpenAI</Text> (AQSh)
+                sun’iy intellektiga yuboriladi. Video va ovoz yuborilmaydi.
+              </Text>
+              <View style={s.points}>
+                <Point text="Matn faqat sahnalarga bo‘lish uchun ishlatiladi" />
+                <Point text="Serverimizda saqlanmaydi" />
+                <Point text="Rozi bo‘lmasangiz, paragraf bo‘yicha bo‘lish ishlayveradi" />
+              </View>
+            </>
+          ) : (
+            <>
+              <Text style={s.title}>Ovozni matnga aylantirish</Text>
+              <Text style={s.body}>
+                Subtitr yaratish uchun videongizning <Text style={s.bold}>faqat ovozi</Text> nutqni tanish xizmati —{' '}
+                <Text style={s.bold}>ElevenLabs</Text> (AQSh) sun’iy intellektiga yuboriladi. Video tasviri yuborilmaydi.
+              </Text>
+              <View style={s.points}>
+                <Point text="Ovoz faqat matnga aylantirish uchun ishlatiladi" />
+                <Point text="Videolaringizni istalgan vaqtda o‘chirishingiz mumkin" />
+              </View>
+            </>
+          )}
           <Pressable onPress={openPrivacy} hitSlop={6}>
             <Text style={s.link}>Maxfiylik siyosati</Text>
           </Pressable>

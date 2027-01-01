@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { TRANSITION_MODES, TransitionSettings } from '../../../shared/transitions';
 import { colors } from '../theme';
 
@@ -16,13 +16,7 @@ export function TransitionPanel({ value, onChange }: Props) {
         ))}
       </View>
       {value.mode !== 'none' && (
-        <View style={s.row}>
-          <Text style={s.rowText}>Ovoz effekti (whoosh)</Text>
-          <Switch value={value.sfx} onValueChange={(sfx) => onChange({ ...value, sfx })} trackColor={{ true: colors.accent }} />
-        </View>
-      )}
-      {value.mode !== 'none' && (
-        <Text style={s.hint}>{"Bu yerda soddalashtirilgan ko'rinish. To'liq shisha effekti va ovoz eksportda qo'shiladi."}</Text>
+        <Text style={s.hint}>{"Bu yerda soddalashtirilgan ko'rinish. To'liq shisha effekti eksportda qo'shiladi."}</Text>
       )}
     </View>
   );
@@ -37,7 +31,5 @@ const s = StyleSheet.create({
   },
   itemActive: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
   text: { color: colors.muted, fontWeight: '700' },
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16 },
-  rowText: { color: colors.text, fontWeight: '600' },
   hint: { color: colors.muted, fontSize: 12, paddingHorizontal: 16 },
 });

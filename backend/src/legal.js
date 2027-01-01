@@ -1,7 +1,7 @@
 // Public legal & support pages (App Store needs Privacy Policy and Support URLs).
 // Each page has Uzbek and English versions.
 
-const UPDATED = '2026-yil 28-sentabr / September 28, 2026';
+const UPDATED = '2026-yil 23-dekabr / December 23, 2026';
 const CONTACT = {
   phone: '+998 99 913 97 57',
   phoneHref: 'tel:+998999139757',
@@ -47,23 +47,24 @@ const privacy = page('Maxfiylik siyosati / Privacy Policy', `
 <h3>1. Qanday ma’lumotlarni yig‘amiz</h3>
 <ul>
 <li><b>Akkaunt ma’lumotlari:</b> telefon raqamingiz (SMS orqali kirishda), yoki Google / Apple akkauntingiz identifikatori, elektron pochtangiz va ismingiz (ushbu xizmatlar bizga taqdim etgan hajmda). Apple orqali kirishda pochtani yashirishingiz mumkin.</li>
-<li><b>Siz yuklagan kontent:</b> videolar, ulardan ajratilgan audio, avtomatik matn (transkripsiya), siz qo‘shgan rasm va videolar, tahrirlash sozlamalari va tayyor videolar.</li>
+<li><b>Siz yuklagan kontent:</b> videolar va yozib olingan sahnalar, ulardan ajratilgan audio, avtomatik matn (transkripsiya), siz qo‘shgan rasm va videolar, tahrirlash sozlamalari va tayyor videolar.</li>
 <li><b>Texnik ma’lumotlar:</b> xizmat ishlashi va xavfsizligi uchun zarur bo‘lgan server loglari (IP manzil, so‘rov vaqti, xatoliklar).</li>
 </ul>
 <p>Biz reklama maqsadida kuzatuv qilmaymiz, reklama identifikatorlaridan foydalanmaymiz va ma’lumotlaringizni sotmaymiz.</p>
 
 <h3>2. Ma’lumotlardan foydalanish maqsadi</h3>
 <ul>
-<li>Nutqni matnga aylantirish, subtitrli videoni tayyorlash va uni profilingizda saqlash;</li>
+<li>Nutqni matnga aylantirish, ssenariyni sahnalarga bo‘lish, sahnalarni birlashtirish, subtitrli videoni tayyorlash va uni profilingizda saqlash;</li>
 <li>akkauntingizni yaratish va himoya qilish, tizimga kirishni tasdiqlash;</li>
 <li>so‘rovlaringizga javob berish va xizmat sifatini yaxshilash (xatoliklarni tuzatish).</li>
 </ul>
 
 <h3>3. Sun’iy intellekt va uchinchi tomon xizmatlari</h3>
 <p>Nutqni matnga aylantirish uchun videongizning <b>faqat audio qismi</b> uchinchi tomon sun’iy intellekt xizmatiga yuboriladi. Bu ilovada birinchi marta video yuklashdan oldin sizdan alohida rozilik so‘raladi va siz rozilik bermasangiz, audio yuborilmaydi.</p>
+<p>Ssenariy matningiz telefoningizda saqlanadi. U faqat siz <b>«AI bilan bo‘lish»</b> tugmasini bosganingizda va alohida rozilik berganingizdan keyin OpenAI xizmatiga yuboriladi. Serverlarimiz bu matnni saqlamaydi. Paragraflar bo‘yicha bo‘lish telefonning o‘zida, matn hech qayerga yuborilmasdan bajariladi.</p>
 <ul>
 <li><b>ElevenLabs, Inc.</b> (AQSh) — nutqni matnga aylantirish (asosiy);</li>
-<li><b>OpenAI, L.L.C.</b> (AQSh) — nutqni matnga aylantirish (zaxira, faqat ayrim tillar uchun);</li>
+<li><b>OpenAI, L.L.C.</b> (AQSh) — ssenariyni sahnalarga bo‘lish; nutqni matnga aylantirish (zaxira, faqat ayrim tillar uchun);</li>
 <li><b>Railway Corporation</b> — serverlar va ma’lumotlarni saqlash (hosting);</li>
 <li><b>Eskiz.uz</b> (O‘zbekiston) — SMS tasdiqlash kodini yetkazish;</li>
 <li><b>Google LLC, Apple Inc.</b> — siz tanlagan holda tizimga kirish.</li>
@@ -78,7 +79,7 @@ const privacy = page('Maxfiylik siyosati / Privacy Policy', `
 </ul>
 
 <h3>5. Sizning huquqlaringiz</h3>
-<p>Siz o‘z ma’lumotlaringizni ko‘rish, tuzatish, o‘chirish va sun’iy intellekt xizmatiga audio yuborish roziligini qaytarib olish huquqiga egasiz. Buning uchun ilovadagi sozlamalardan foydalaning yoki biz bilan bog‘laning.</p>
+<p>Siz o‘z ma’lumotlaringizni ko‘rish, tuzatish, o‘chirish va sun’iy intellekt xizmatiga audio va ssenariy yuborish roziligini qaytarib olish huquqiga egasiz. Buning uchun ilovadagi sozlamalardan foydalaning yoki biz bilan bog‘laning.</p>
 
 <h3>6. Bolalar</h3>
 <p>Xizmat 13 yoshga to‘lmagan bolalar uchun mo‘ljallanmagan va biz ulardan ongli ravishda ma’lumot yig‘maymiz.</p>
@@ -100,23 +101,24 @@ ${contactHtml}
 <h3>1. Information we collect</h3>
 <ul>
 <li><b>Account data:</b> your phone number (SMS sign-in), or your Google / Apple account identifier, email address and name as provided by those services. With Sign in with Apple you may hide your email.</li>
-<li><b>Content you provide:</b> videos, the audio extracted from them, automatic transcripts, images and clips you add, editing settings and the finished videos.</li>
+<li><b>Content you provide:</b> videos and recorded scenes, the audio extracted from them, automatic transcripts, images and clips you add, editing settings and the finished videos.</li>
 <li><b>Technical data:</b> server logs needed to run and secure the Service (IP address, request time, errors).</li>
 </ul>
 <p>We do not track you for advertising, do not use advertising identifiers and do not sell your data.</p>
 
 <h3>2. How we use it</h3>
 <ul>
-<li>To transcribe speech, produce captioned videos and keep them in your profile;</li>
+<li>To transcribe speech, split scripts into scenes, join scenes, produce captioned videos and keep them in your profile;</li>
 <li>to create and secure your account and verify sign-in;</li>
 <li>to answer your requests and fix problems.</li>
 </ul>
 
 <h3>3. Artificial intelligence and third-party services</h3>
 <p>To transcribe speech, <b>only the audio track</b> of your video is sent to a third-party AI service. The app asks for your explicit permission before your first upload; without it no audio is sent.</p>
+<p>Your script is kept on your phone. It is sent to OpenAI only when you tap <b>“AI bilan bo‘lish”</b> (split with AI) and have given separate permission. Our servers do not store it. Splitting by paragraphs happens on the phone and sends nothing.</p>
 <ul>
 <li><b>ElevenLabs, Inc.</b> (USA) — speech-to-text (primary);</li>
-<li><b>OpenAI, L.L.C.</b> (USA) — speech-to-text (fallback for some languages);</li>
+<li><b>OpenAI, L.L.C.</b> (USA) — splitting scripts into scenes; speech-to-text (fallback for some languages);</li>
 <li><b>Railway Corporation</b> — servers and storage (hosting);</li>
 <li><b>Eskiz.uz</b> (Uzbekistan) — delivery of SMS verification codes;</li>
 <li><b>Google LLC, Apple Inc.</b> — sign-in, if you choose it.</li>
@@ -131,7 +133,7 @@ ${contactHtml}
 </ul>
 
 <h3>5. Your rights</h3>
-<p>You may access, correct and delete your data and withdraw your consent to sending audio to the AI service at any time, in the app settings or by contacting us.</p>
+<p>You may access, correct and delete your data and withdraw your consent to sending audio and scripts to AI services at any time, in the app settings or by contacting us.</p>
 
 <h3>6. Children</h3>
 <p>The Service is not intended for children under 13 and we do not knowingly collect their data.</p>

@@ -10,19 +10,15 @@ import { loadFont as marker } from '@remotion/google-fonts/PermanentMarker';
 import { loadFont as unbounded } from '@remotion/google-fonts/Unbounded';
 import { loadFont as outfit } from '@remotion/google-fonts/Outfit';
 import { loadFont as oswald } from '@remotion/google-fonts/Oswald';
-import { loadFont as loadLocalFont } from '@remotion/fonts';
-import { staticFile } from 'remotion';
 import type { FontFamily } from '../../shared/captions';
-
-// Gilroy is licensed separately; its files are served from shared/fonts (the bundle's publicDir).
-loadLocalFont({ family: 'Gilroy', url: staticFile('gilroy/Gilroy-Medium.ttf'), weight: '500' });
-loadLocalFont({ family: 'Gilroy', url: staticFile('gilroy/Gilroy-Semibold.ttf'), weight: '600' });
 
 const subsets = ['latin', 'latin-ext'] as any;
 
+const outfitCss = outfit('normal', { weights: ['700', '800'], subsets }).fontFamily;
+
 // Same families and weights the mobile app bundles (see shared FONTS).
-export const CSS_FONT: Record<FontFamily, string> = {
-  Gilroy: 'Gilroy',
+export const CSS_FONT: Record<FontFamily, string> & { Gilroy: string } = {
+  Gilroy: outfitCss, // removed font, still sent by older app versions
   Inter: inter('normal', { weights: ['600', '800'], subsets }).fontFamily,
   Poppins: poppins('normal', { weights: ['700', '800'], subsets }).fontFamily,
   Montserrat: montserrat('normal', { weights: ['800', '900'], subsets }).fontFamily,
@@ -34,6 +30,6 @@ export const CSS_FONT: Record<FontFamily, string> = {
   // Only ships "latin", which still covers ‘ and ’ (U+2018/2019) used in Uzbek.
   PermanentMarker: marker('normal', { weights: ['400'], subsets: ['latin'] }).fontFamily,
   Unbounded: unbounded('normal', { weights: ['800'], subsets }).fontFamily,
-  Outfit: outfit('normal', { weights: ['700', '800'], subsets }).fontFamily,
+  Outfit: outfitCss,
   Oswald: oswald('normal', { weights: ['700'], subsets }).fontFamily,
 };

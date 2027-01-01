@@ -18,10 +18,9 @@ export type CaptionedProps = {
   overlays: Overlay[]; // on the trimmed timeline
   style: CaptionStyle;
   transition?: TransitionSettings;
-  sfx?: Record<string, string>; // sound file name -> URL
 };
 
-const Captioned: React.FC<CaptionedProps> = ({ videoSrc, fps, trim, phrases, overlays, style, transition, sfx }) => (
+const Captioned: React.FC<CaptionedProps> = ({ videoSrc, fps, trim, phrases, overlays, style, transition }) => (
   <AbsoluteFill style={{ backgroundColor: 'black' }}>
     <OffthreadVideo
       src={videoSrc}
@@ -29,7 +28,7 @@ const Captioned: React.FC<CaptionedProps> = ({ videoSrc, fps, trim, phrases, ove
       trimAfter={trim ? Math.round(trim.end * fps) : undefined}
     />
     <OverlayLayer overlays={overlays ?? []} />
-    <GlassLayer videoSrc={videoSrc} trim={trim} phrases={phrases} transition={transition} sfx={sfx} />
+    <GlassLayer videoSrc={videoSrc} trim={trim} phrases={phrases} transition={transition} />
     <CaptionLayer phrases={phrases} style={style} />
   </AbsoluteFill>
 );

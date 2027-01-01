@@ -13,6 +13,14 @@ import { BRAND_GRADIENT, GlassButton, GlassCard, GradientButton, GradientText } 
 
 export type PickedVideo = { uri: string; mimeType?: string };
 
+export const VIDEO_PICKER_OPTIONS: ImagePicker.ImagePickerOptions = {
+  mediaTypes: ['videos'],
+  quality: 1,
+  videoMaxDuration: 180,
+  // iOS: re-encode 4K/HEVC to 1080p H.264 so uploads stay small; captions don't need more.
+  videoExportPreset: ImagePicker.VideoExportPreset.H264_1920x1080,
+};
+
 // Auto-detect tends to mistake Uzbek for Azerbaijani/Turkish, so Uzbek is the explicit default.
 const LANGUAGES = [
   { id: 'uz', label: "O'zbek" },
@@ -39,9 +47,14 @@ const DEMO: Phrase[] = [
 const DEMO_STYLE = { ...getStyle('glass-pop'), y: 0.56, maxWidth: 0.8 };
 const CARD_H = 190;
 
-type Props = { user: User; onPicked: (video: PickedVideo, language: string) => void; onProfile: () => void };
+type Props = {
+  user: User;
+  onPicked: (video: PickedVideo, language: string) => void;
+  onScenes: (language: string) => void;
+  onProfile: () => void;
+};
 
-export function HomeScreen({ user, onPicked, onProfile }: Props) {
+export function HomeScreen({ user, onPicked, onScenes, onProfile }: Props) {
   const [language, setLanguage] = useState('uz');
   // True from the tap until the picked video is handed over: iOS may spend several seconds
   // compressing the video after the picker closes, and repeated taps would start duplicate uploads.
@@ -60,20 +73,13 @@ export function HomeScreen({ user, onPicked, onProfile }: Props) {
   }
 
   async function pickInner(fromCamera: boolean) {
-    const options: ImagePicker.ImagePickerOptions = {
-      mediaTypes: ['videos'],
-      quality: 1,
-      videoMaxDuration: 180,
-      // iOS: re-encode 4K/HEVC to 1080p H.264 so uploads stay small; captions don't need more.
-      videoExportPreset: ImagePicker.VideoExportPreset.H264_1920x1080,
-    };
     if (fromCamera) {
       const perm = await ImagePicker.requestCameraPermissionsAsync();
       if (!perm.granted) return Alert.alert('Ruxsat kerak', 'Kameraga ruxsat bering.');
     }
     const result = fromCamera
-      ? await ImagePicker.launchCameraAsync(options)
-      : await ImagePicker.launchImageLibraryAsync(options);
+      ? await ImagePicker.launchCameraAsync(VIDEO_PICKER_OPTIONS)
+      : await ImagePicker.launchImageLibraryAsync(VIDEO_PICKER_OPTIONS);
     if (result.canceled || !result.assets[0]) return;
     const asset = result.assets[0];
     onPicked({ uri: asset.uri, mimeType: asset.mimeType }, language);
@@ -140,18 +146,25 @@ export function HomeScreen({ user, onPicked, onProfile }: Props) {
 
       <View style={s.actions}>
         <GradientButton title="Video tanlash" icon={<Ionicons name="images" size={20} color="#fff" />} onPress={() => pick(false)} />
-        <GlassButton title="Kamerada yozish" icon={<Ionicons name="videocam" size={20} color="#fff" />} onPress={() => pick(true)} />
+        <View style={s.actionRow}>
+          <GlassButton style={s.half} title="Kamera" icon={<Ionicons name="videocam" size={20} color="#fff" />} onPress={() => pick(true)} />
+          <GlassButton style={s.half} title="Sahnalar" icon={<Ionicons name="film" size={20} color="#fff" />} onPress={() => onScenes(language)} />
+        </View>
       </View>
 
-      {picking && (
-        <View style={s.pickingOverlay}>
-          <GlassCard style={s.pickingCard} radius={22}>
-            <ActivityIndicator color="#fff" size="large" />
-            <Text style={s.pickingTitle}>Video tayyorlanmoqda…</Text>
-            <Text style={s.pickingSub}>iPhone videoni siqyapti, bir necha soniya kuting</Text>
-          </GlassCard>
-        </View>
-      )}
+      {picking && <PickingOverlay />}
+    </View>
+  );
+}
+
+export function PickingOverlay() {
+  return (
+    <View style={s.pickingOverlay}>
+      <GlassCard style={s.pickingCard} radius={22}>
+        <ActivityIndicator color="#fff" size="large" />
+        <Text style={s.pickingTitle}>Video tayyorlanmoqda…</Text>
+        <Text style={s.pickingSub}>iPhone videoni siqyapti, bir necha soniya kuting</Text>
+      </GlassCard>
     </View>
   );
 }
@@ -185,6 +198,8 @@ const s = StyleSheet.create({
   segmentText: { color: 'rgba(255,255,255,0.7)', fontWeight: '700', fontSize: 14 },
   segmentTextActive: { color: '#fff' },
   actions: { gap: 12 },
+  actionRow: { flexDirection: 'row', gap: 12 },
+  half: { flex: 1 },
   pickingOverlay: {
     position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)',
     alignItems: 'center', justifyContent: 'center', padding: 30,

@@ -1,8 +1,8 @@
 import React from 'react';
-import { AbsoluteFill, Audio, OffthreadVideo, Sequence, useCurrentFrame, useVideoConfig } from 'remotion';
+import { AbsoluteFill, OffthreadVideo, Sequence, useCurrentFrame, useVideoConfig } from 'remotion';
 import type { Phrase } from '../../shared/captions';
 import type { Trim } from '../../shared/overlays';
-import { PANEL_WIDTH, panelLeft, sfxCues, SWEEP, transitionTimes, TransitionSettings } from '../../shared/transitions';
+import { PANEL_WIDTH, panelLeft, SWEEP, transitionTimes, TransitionSettings } from '../../shared/transitions';
 
 // Glass transition for the export. A panel-sized copy of the video is drawn inside the panel and
 // run through an SVG filter: rib-shaped displacement (fluted glass), slight zoom (lens), split
@@ -108,10 +108,9 @@ type Props = {
   trim: Trim;
   phrases: Phrase[];
   transition?: TransitionSettings;
-  sfx?: Record<string, string>; // file name -> URL, only files present on the server
 };
 
-export const GlassLayer: React.FC<Props> = ({ videoSrc, trim, phrases, transition, sfx = {} }) => {
+export const GlassLayer: React.FC<Props> = ({ videoSrc, trim, phrases, transition }) => {
   const { fps, width, height, durationInFrames } = useVideoConfig();
   if (!transition || transition.mode === 'none') return null;
   const times = transitionTimes(phrases, transition.mode, durationInFrames / fps);
@@ -130,14 +129,6 @@ export const GlassLayer: React.FC<Props> = ({ videoSrc, trim, phrases, transitio
           </Sequence>
         );
       })}
-      {transition.sfx &&
-        sfxCues(times).map((c, i) =>
-          sfx[c.file] ? (
-            <Sequence key={`s${i}`} from={Math.round(c.at * fps)} layout="none">
-              <Audio src={sfx[c.file]} volume={c.volume} />
-            </Sequence>
-          ) : null,
-        )}
     </AbsoluteFill>
   );
 };

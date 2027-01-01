@@ -1,11 +1,11 @@
 import Constants from 'expo-constants';
-import { File, UploadType } from 'expo-file-system';
+import { File, Paths, UploadType } from 'expo-file-system';
 import * as SecureStore from 'expo-secure-store';
 import type { CaptionStyle, Phrase, Word } from '../../shared/captions';
 import type { Overlay, Trim } from '../../shared/overlays';
 import type { TransitionSettings } from '../../shared/transitions';
 
-export type JobStatus = 'transcribing' | 'transcribed' | 'rendering' | 'done' | 'error';
+export type JobStatus = 'uploading' | 'assembling' | 'transcribing' | 'transcribed' | 'rendering' | 'done' | 'error';
 export type Job = {
   id: string;
   status: JobStatus;
@@ -20,6 +20,7 @@ export type Job = {
   detectedLanguage?: string;
   progress?: number;
   videoUrl?: string;
+  scenes?: { start: number; end: number }[]; // set when the video was joined from scenes
   error?: string | null;
 };
 export type User = {
@@ -27,7 +28,8 @@ export type User = {
   phone: string | null;
   email: string | null;
   name: string | null;
-  aiConsent: boolean;
+  aiConsent: boolean; // audio -> ElevenLabs
+  scriptConsent: boolean; // script text -> OpenAI
   createdAt: number;
   avatarUrl: string | null;
   providers: { phone: boolean; google: boolean; apple: boolean };
@@ -109,7 +111,8 @@ export const removeAvatar = () => request<{ user: User }>('/me/avatar', json('DE
 export async function uploadAvatar(uri: string, mimeType?: string): Promise<User> {
   return (await upload('/me/avatar', uri, 'file', mimeType ?? 'image/jpeg')).user;
 }
-export const giveConsent = () => request<{ user: User }>('/me/consent', json('POST'));
+export const giveConsent = (kind: 'audio' | 'script') => request<{ user: User }>('/me/consent', json('POST', { kind }));
+export const splitScriptWithAi = async (text: string) => (await request<{ scenes: string[] }>('/script/split', json('POST', { text }))).scenes;
 export const deleteAccount = () => request<{ ok: true }>('/me', json('DELETE'));
 export const listVideos = () => request<{ videos: VideoItem[] }>('/me/videos');
 export const deleteVideo = (id: string) => request<{ ok: true }>(`/jobs/${id}`, json('DELETE'));
@@ -139,6 +142,39 @@ export function uploadVideo(uri: string, mimeType: string | undefined, language:
   return upload('/jobs', uri, 'video', mimeType ?? 'video/mp4', { language }, onProgress);
 }
 
+// Scenes are uploaded one by one to an empty job, then the server trims and joins them in the given order.
+export async function uploadScenes(
+  scenes: { uri: string; mimeType?: string }[], language: string, onProgress?: (fraction: number) => void,
+): Promise<Job> {
+  const job = await request<Job>('/jobs/scenes', json('POST', { language }));
+  try {
+    const takes: string[] = [];
+    for (const [i, scene] of scenes.entries()) {
+      const { takeId } = await upload(`/jobs/${job.id}/takes`, scene.uri, 'video', scene.mimeType ?? 'video/mp4', undefined, (f) =>
+        onProgress?.((i + f) / scenes.length),
+      );
+      takes.push(takeId);
+    }
+    return await request<Job>(`/jobs/${job.id}/assemble`, json('POST', { takes }));
+  } catch (e) {
+    deleteVideo(job.id).catch(() => {}); // the scenes are still on the phone; don't leave a half upload behind
+    throw e;
+  }
+}
+
+// Local copy of a joined video, so the editor plays and seeks without the network.
+export async function downloadInput(id: string): Promise<string> {
+  try {
+    const file = await File.downloadFileAsync(`${API_URL}/jobs/${id}/input`, new File(Paths.cache, `scenes-${id}.mp4`), {
+      headers: authHeaders(),
+      idempotent: true,
+    });
+    return file.uri;
+  } catch {
+    return mediaUrl(`/jobs/${id}/input`);
+  }
+}
+
 // Uploads an image/clip used as an overlay; returns its backend path.
 export async function uploadAsset(jobId: string, uri: string, mimeType?: string): Promise<string> {
   const body = await upload(`/jobs/${jobId}/assets`, uri, 'file', mimeType ?? 'application/octet-stream');
@@ -156,11 +192,11 @@ export function renderJob(
   return request<Job>(`/jobs/${id}/render`, json('POST', opts));
 }
 
-// Polls until the job leaves the given in-progress status.
-export async function waitForJob(id: string, whileStatus: JobStatus, onUpdate?: (job: Job) => void, intervalMs = 1000): Promise<Job> {
+// Polls until the job leaves the given in-progress statuses.
+export async function waitForJob(id: string, whileStatus: JobStatus[], onUpdate?: (job: Job) => void, intervalMs = 1000): Promise<Job> {
   for (;;) {
     const job = await getJob(id);
-    if (job.status !== whileStatus) {
+    if (!whileStatus.includes(job.status)) {
       if (job.status === 'error') throw new Error(job.error || 'Xatolik yuz berdi');
       return job;
     }
