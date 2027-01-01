@@ -187,6 +187,18 @@ export async function uploadAsset(jobId: string, uri: string, mimeType?: string)
   return body.src;
 }
 
+// ---------- music library ----------
+
+export type Track = { id: string; title: string; artist: string; length: number; image: string | null };
+export const getMusicCollections = () => request<{ collections: { id: string; name: string }[] }>('/music').then((r) => r.collections);
+export const getTracks = (by: { collection: string } | { term: string }) => {
+  const [key, value] = Object.entries(by)[0];
+  return request<{ tracks: Track[] }>(`/music/tracks?${key}=${encodeURIComponent(value)}`).then((r) => r.tracks);
+};
+export const previewTrack = (id: string) => request<{ url: string }>(`/music/tracks/${id}/preview`).then((r) => r.url);
+// Puts the song on the server next to the video; start is its best part, seconds.
+export const addTrack = (jobId: string, trackId: string) => request<{ src: string; start: number }>(`/jobs/${jobId}/music`, json('POST', { trackId }));
+
 export const getJob = (id: string) => request<Job>(`/jobs/${id}`);
 
 // phrases/overlays must already be on the finished video's timeline (see shared/edit); clips are in source time.

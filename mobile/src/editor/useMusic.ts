@@ -1,12 +1,13 @@
 import { useEffect, useRef } from 'react';
 import { useVideoPlayer } from 'expo-video';
+import { mediaUrl } from '../api';
 import { Music, musicGain, songTime } from '../../../shared/music';
 import type { EditClock } from './useEditClock';
 
 // Plays the chosen song along with the preview. The video library plays plain sound files too,
 // and two of its players share the phone's sound without getting in each other's way.
 export function useMusic(clock: EditClock, music: Music | null, length: number) {
-  const player = useVideoPlayer(music?.uri ?? null, (p) => {
+  const player = useVideoPlayer(music ? music.uri ?? (music.src ? mediaUrl(music.src) : null) : null, (p) => {
     p.loop = true;
     p.showNowPlayingNotification = false;
   });

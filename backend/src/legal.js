@@ -66,6 +66,7 @@ const privacy = page('Maxfiylik siyosati / Privacy Policy', `
 <ul>
 <li><b>ElevenLabs, Inc.</b> (AQSh) — nutqni matnga aylantirish (asosiy);</li>
 <li><b>OpenAI, L.L.C.</b> (AQSh) — ssenariyni sahnalarga bo‘lish; nutq matni bo‘yicha aqlli montaj; nutqni matnga aylantirish (zaxira, faqat ayrim tillar uchun);</li>
+<li><b>Epidemic Sound AB</b> (Shvetsiya) — musiqa kutubxonasi: qidiruv so‘zi, tanlangan kuylar va shaxsingizni ko‘rsatmaydigan raqam yuboriladi; kuyni tinglaganda fayl to‘g‘ridan-to‘g‘ri ularning serveridan keladi;</li>
 <li><b>Railway Corporation</b> — serverlar va ma’lumotlarni saqlash (hosting);</li>
 <li><b>Eskiz.uz</b> (O‘zbekiston) — SMS tasdiqlash kodini yetkazish;</li>
 <li><b>Google LLC, Apple Inc.</b> — siz tanlagan holda tizimga kirish.</li>
@@ -121,6 +122,7 @@ ${contactHtml}
 <ul>
 <li><b>ElevenLabs, Inc.</b> (USA) — speech-to-text (primary);</li>
 <li><b>OpenAI, L.L.C.</b> (USA) — splitting scripts into scenes; smart montage based on the transcript; speech-to-text (fallback for some languages);</li>
+<li><b>Epidemic Sound AB</b> (Sweden) — music library: receives the search words, the tracks you pick and an identifier that does not reveal who you are; previews stream directly from their servers;</li>
 <li><b>Railway Corporation</b> — servers and storage (hosting);</li>
 <li><b>Eskiz.uz</b> (Uzbekistan) — delivery of SMS verification codes;</li>
 <li><b>Google LLC, Apple Inc.</b> — sign-in, if you choose it.</li>

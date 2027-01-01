@@ -14,6 +14,7 @@ const { renderCaptioned, getBundle } = require('./render');
 const { openDb } = require('./db');
 const { createAuth, HttpError } = require('./auth');
 const { mountLegal } = require('./legal');
+const { createMusicLibrary } = require('./musicLibrary');
 const { TRANSITION_MODES } = require('./transitions');
 const { findMoments, findSpeech, cutAudio, mixMusic } = require('./montage');
 // Node runs these TypeScript files as they are (types are just skipped).
@@ -27,6 +28,7 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 
 const db = openDb(DATA_DIR);
 const auth = createAuth({ db, dataDir: DATA_DIR });
+const library = createMusicLibrary({ apiKey: process.env.EPIDEMIC_SOUND_API_KEY });
 
 // The renderer (headless Chrome on this machine) fetches media with this per-process key.
 const INTERNAL_KEY = crypto.randomBytes(24).toString('hex');
@@ -401,6 +403,20 @@ app.post('/jobs/:id/assets', auth.requireUser, ownJob, assetUpload.single('file'
   res.status(201).json({ src: `/jobs/${req.params.id}/assets/${name}` });
 }));
 
+// Music library. Without a key the list is empty and the app offers only the phone's own files.
+app.get('/music', auth.requireUser, h(async (req, res) => res.json({ collections: library.enabled ? await library.collections() : [] })));
+app.get('/music/tracks', auth.requireUser, h(async (req, res) => {
+  const text = (v) => (typeof v === 'string' ? v.trim() : '');
+  res.json({ tracks: await library.tracks({ collection: text(req.query.collection), term: text(req.query.term) }) });
+}));
+app.get('/music/tracks/:track/preview', auth.requireUser, h(async (req, res) => res.json(await library.preview(req.params.track, req.user.id))));
+app.post('/jobs/:id/music', auth.requireUser, ownJob, h(async (req, res) => {
+  const dir = path.join(req.job.dir, 'assets');
+  fs.mkdirSync(dir, { recursive: true });
+  const { file, start } = await library.download(String(req.body?.trackId ?? ''), req.user.id, dir);
+  res.status(201).json({ src: `/jobs/${req.job.id}/assets/${file}`, start });
+}));
+
 app.get('/jobs/:id/assets/:file', mediaAccess, (req, res) => {
   const file = path.join(req.job.dir, 'assets', path.basename(req.params.file));
   if (!fs.existsSync(file)) return res.status(404).json({ error: 'asset not found' });
@@ -481,6 +497,13 @@ app.post('/jobs/:id/render', auth.requireUser, ownJob, async (req, res) => {
     Object.assign(job, {
       status: 'done', progress: 1, videoUrl: `/jobs/${job.id}/video`, renderedAt: Date.now(), outputDuration: duration,
     });
+    const track = library.trackOf(req.body?.music?.src);
+    if (track && !job.reportedTracks?.includes(track)) {
+      library.reportExport(track, job.userId).then(
+        () => { job.reportedTracks = [...(job.reportedTracks ?? []), track]; save(job); },
+        (err) => console.error(`[${job.id}] music report failed: ${err.message}`),
+      );
+    }
     console.log(`[${job.id}] rendered in ${((Date.now() - started) / 1000).toFixed(1)}s`);
   } catch (err) {
     console.error(`[${job.id}] render failed`, err);

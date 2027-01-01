@@ -1,7 +1,7 @@
 // Background music under the whole finished video. Shared by the preview and the server's mix.
 export type Music = {
   name: string;
-  uri?: string; // file on the phone
+  uri?: string; // file on the phone; songs from the library have only src
   src?: string; // path on the backend after upload
   volume: number; // 0..1
   start: number; // where in the song the video begins, seconds

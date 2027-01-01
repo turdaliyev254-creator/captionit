@@ -23,7 +23,7 @@ import type { Template } from '../../../shared/templates';
 import { DEFAULT_TRANSITION, transitionTimes, TransitionSettings } from '../../../shared/transitions';
 import { getStyle } from '../../../shared/styles';
 import { isUzbek, toNewUzbekLatin } from '../../../shared/alphabet';
-import { Job, uploadAsset } from '../api';
+import { addTrack, Job, uploadAsset, type Track } from '../api';
 import { CaptionOverlay } from '../captions/CaptionOverlay';
 import { usePlayerTime } from '../captions/usePlayerTime';
 import { AddPanel } from '../editor/AddPanel';
@@ -35,6 +35,7 @@ import { FxBlack, FxVideo } from '../editor/FxLayers';
 import { GlassPreview } from '../editor/GlassPreview';
 import { autoClips, phraseToSource } from '../editor/montage';
 import { MontagePanel } from '../editor/MontagePanel';
+import { MusicLibrary } from '../editor/MusicLibrary';
 import { MusicPanel } from '../editor/MusicPanel';
 import { OverlaysLayer } from '../editor/OverlaysLayer';
 import { StylePanel } from '../editor/StylePanel';
@@ -112,6 +113,7 @@ export function EditorScreen({ job, videoUri, session, setSession, onExport, onB
     p.play();
   });
   const clock = useEditClock(player, placed);
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const musicPlayer = useMusic(clock, session.music, length);
   const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing });
   const duration = job.duration ?? player.duration ?? 0;
@@ -285,7 +287,17 @@ export function EditorScreen({ job, videoUri, session, setSession, onExport, onB
     }
   }
 
+  // Throws when the song can't be added; the library shows why and stays open.
+  async function pickTrack(t: Track) {
+    const { src, start } = await addTrack(job.id, t.id);
+    update((s) => ({ music: { name: t.title, src, volume: s.music?.volume ?? DEFAULT_MUSIC_VOLUME, start } }));
+    setLibraryOpen(false);
+    clock.currentTime = 0;
+    player.play();
+  }
+
   async function pickMusic() {
+    setLibraryOpen(false);
     player.pause();
     const res = await DocumentPicker.getDocumentAsync({ type: 'audio/*', copyToCacheDirectory: true });
     const a = res.assets?.[0];
@@ -466,6 +478,10 @@ export function EditorScreen({ job, videoUri, session, setSession, onExport, onB
               <MusicPanel
                 music={session.music}
                 songLength={musicPlayer.duration}
+                onLibrary={() => {
+                  player.pause();
+                  setLibraryOpen(true);
+                }}
                 onPick={pickMusic}
                 onChange={(patch) => {
                   update((s) => ({ music: s.music && { ...s.music, ...patch } }));
@@ -519,6 +535,7 @@ export function EditorScreen({ job, videoUri, session, setSession, onExport, onB
           ))}
         </ScrollView>
       </View>
+      <MusicLibrary visible={libraryOpen} onPick={pickTrack} onClose={() => setLibraryOpen(false)} />
     </KeyboardAvoidingView>
   );
 }
