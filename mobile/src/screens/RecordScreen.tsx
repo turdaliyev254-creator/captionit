@@ -179,7 +179,7 @@ export function RecordScreen({ title, text, hasNext, speed, onSpeed, onSave, onB
           {phase === 'countdown' && count > 0 && <Text style={s.count}>{count}</Text>}
         </View>
 
-        {phase === 'idle' && (
+        {phase === 'idle' && !!text && (
           <View style={s.speeds}>
             {SPEEDS.map((x) => (
               <Pressable key={x.id} onPress={() => onSpeed(x.id)} style={[s.speed, speed === x.id && s.speedOn]} accessibilityState={{ selected: speed === x.id }}>

@@ -24,5 +24,8 @@ COPY shared shared
 COPY backend backend
 
 WORKDIR /app/backend
+# Fail the build, not the live server: join scenes with this image's ffmpeg and start this image's Chrome.
+RUN timeout 180 node --test \
+    && timeout 90 node -e "require('@remotion/renderer').openBrowser('chrome', { chromiumOptions: { gl: process.env.REMOTION_GL } }).then((b) => b.close({ silent: true })).then(() => { console.log('chrome starts'); process.exit(0); }, (e) => { console.error(e); process.exit(1); })"
 EXPOSE 4000
 CMD ["node", "src/server.js"]

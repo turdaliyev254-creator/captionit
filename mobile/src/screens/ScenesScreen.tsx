@@ -1,12 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { createVideoPlayer, type VideoThumbnail } from 'expo-video';
 import { Ionicons } from '@expo/vector-icons';
-import { keepTake, MAX_SCENES, newSceneId, Scene, takeUri } from '../scenes/store';
+import { isRecordable, keepTake, MAX_SCENES, newSceneId, Scene, takeUri } from '../scenes/store';
 import { colors } from '../theme';
 import { GlassButton, GradientButton } from '../ui/Gradient';
+import { SceneThumb } from '../ui/SceneThumb';
+import { SceneTextModal } from '../ui/SceneTextModal';
 import { TopBar } from '../ui/TopBar';
 import { PickingOverlay, VIDEO_PICKER_OPTIONS } from './HomeScreen';
 
@@ -14,17 +14,22 @@ type Props = {
   userId: string;
   scenes: Scene[];
   setScenes: (update: (scenes: Scene[]) => Scene[]) => void;
+  onEditText: (id: string | null, text: string) => void; // null adds a new scene
   onScript: () => void;
   onRecord: (id: string) => void;
   onMake: () => void;
+  onNew: () => void; // starts another project, this one stays in the profile
   onBack: () => void;
 };
 
 const fmt = (t: number) => `${Math.floor(Math.round(t) / 60)}:${String(Math.round(t) % 60).padStart(2, '0')}`;
 
 // Scenes of the video in order: recorded with the teleprompter or picked from the gallery.
-export function ScenesScreen({ userId, scenes, setScenes, onScript, onRecord, onMake, onBack }: Props) {
+export function ScenesScreen({ userId, scenes, setScenes, onEditText, onScript, onRecord, onMake, onNew, onBack }: Props) {
   const [picking, setPicking] = useState(false);
+  const [editing, setEditing] = useState<Scene | 'new' | null>(null);
+  const list = useRef<ScrollView>(null);
+  const added = useRef(false);
   const done = scenes.filter((s) => s.take);
   const total = done.reduce((sum, s) => sum + (s.take?.duration ?? 0), 0);
   const left = MAX_SCENES - scenes.length;
@@ -79,6 +84,20 @@ export function ScenesScreen({ userId, scenes, setScenes, onScript, onRecord, on
     ]);
   }
 
+  const textModal = editing && (
+    <SceneTextModal
+      title={editing === 'new' ? 'Yangi sahna' : 'Sahna matni'}
+      initial={editing === 'new' ? '' : editing.text ?? ''}
+      saveLabel={editing === 'new' ? 'Qo‘shish' : 'Saqlash'}
+      onClose={() => setEditing(null)}
+      onSave={(text) => {
+        added.current = editing === 'new';
+        onEditText(editing === 'new' ? null : editing.id, text);
+        setEditing(null);
+      }}
+    />
+  );
+
   if (!scenes.length) {
     return (
       <View style={s.container}>
@@ -93,7 +112,9 @@ export function ScenesScreen({ userId, scenes, setScenes, onScript, onRecord, on
         <View style={s.actions}>
           <GradientButton title="Ssenariy yozish" icon={<Ionicons name="create" size={20} color="#fff" />} onPress={onScript} />
           <GlassButton title="Galereyadan tanlash" icon={<Ionicons name="images" size={20} color="#fff" />} onPress={add} />
+          <GlassButton title="Bittalab qo‘shish" icon={<Ionicons name="add" size={22} color="#fff" />} onPress={() => setEditing('new')} />
         </View>
+        {textModal}
         {picking && <PickingOverlay />}
       </View>
     );
@@ -101,13 +122,21 @@ export function ScenesScreen({ userId, scenes, setScenes, onScript, onRecord, on
 
   return (
     <View style={s.container}>
-      <TopBar title="Sahnalar" onBack={onBack} />
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={s.list}>
+      <TopBar title="Sahnalar" onBack={onBack} right={{ label: 'Yangi', onPress: onNew }} />
+      <ScrollView
+        ref={list}
+        style={{ flex: 1 }}
+        contentContainerStyle={s.list}
+        onContentSizeChange={() => {
+          if (added.current) list.current?.scrollToEnd();
+          added.current = false;
+        }}
+      >
         {scenes.map((scene, i) => (
           <View key={scene.id} style={s.row}>
             <View style={s.rowTop}>
               {scene.take ? (
-                <SceneThumb key={scene.take.file} uri={takeUri(userId, scene.take)} />
+                <SceneThumb key={scene.take.file} uri={takeUri(userId, scene.take)} style={s.thumb} />
               ) : (
                 <View style={[s.thumb, s.thumbEmpty]}>
                   <Ionicons name="videocam-outline" size={20} color={colors.muted} />
@@ -117,25 +146,33 @@ export function ScenesScreen({ userId, scenes, setScenes, onScript, onRecord, on
                 <Text style={s.rowTitle}>{i + 1}-sahna</Text>
                 {scene.text ? <Text style={s.rowText} numberOfLines={2}>{scene.text}</Text> : null}
                 <Text style={[s.status, scene.take && { color: '#7CFFB2' }]}>
-                  {scene.take ? `${scene.text ? 'Yozildi' : 'Galereyadan'}${scene.take.duration ? ` · ${fmt(scene.take.duration)}` : ''}` : 'Yozilmagan'}
+                  {scene.take ? `${isRecordable(scene) ? 'Yozildi' : 'Galereyadan'}${scene.take.duration ? ` · ${fmt(scene.take.duration)}` : ''}` : 'Yozilmagan'}
                 </Text>
               </View>
             </View>
             <View style={s.rowActions}>
-              {scene.text ? (
+              {isRecordable(scene) ? (
                 <Pressable onPress={() => onRecord(scene.id)} style={[s.record, !scene.take && s.recordNew]} accessibilityRole="button">
                   <Ionicons name={scene.take ? 'refresh' : 'radio-button-on'} size={16} color="#fff" />
                   <Text style={s.recordText}>{scene.take ? 'Qayta olish' : 'Yozish'}</Text>
                 </Pressable>
               ) : null}
               <View style={{ flex: 1 }} />
+              {isRecordable(scene) && <IconButton icon="create-outline" label="Matnni tahrirlash" onPress={() => setEditing(scene)} />}
               <IconButton icon="arrow-up" label="Yuqoriga" disabled={i === 0} onPress={() => move(i, -1)} />
               <IconButton icon="arrow-down" label="Pastga" disabled={i === scenes.length - 1} onPress={() => move(i, 1)} />
               <IconButton icon="trash-outline" label="O‘chirish" color={colors.danger} onPress={() => remove(scene)} />
             </View>
           </View>
         ))}
+        {left > 0 && (
+          <Pressable onPress={() => setEditing('new')} style={s.addScene} accessibilityRole="button">
+            <Ionicons name="add" size={24} color={colors.text} />
+            <Text style={s.addText}>Sahna qo‘shish</Text>
+          </Pressable>
+        )}
       </ScrollView>
+      {textModal}
 
       <View style={s.actions}>
         <Text style={s.total}>
@@ -150,40 +187,6 @@ export function ScenesScreen({ userId, scenes, setScenes, onScript, onRecord, on
       {picking && <PickingOverlay />}
     </View>
   );
-}
-
-function SceneThumb({ uri }: { uri: string }) {
-  const [thumb, setThumb] = useState<VideoThumbnail | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    let started = false;
-    const player = createVideoPlayer(uri);
-    // Asked before the video is loaded, iOS answers with an empty list instead of an error.
-    const load = () => {
-      if (started || cancelled || player.status !== 'readyToPlay') return;
-      started = true;
-      player
-        .generateThumbnailsAsync([0.5], { maxHeight: 160 })
-        .then(([t]) => !cancelled && t && setThumb(t))
-        .catch(() => {})
-        .finally(release);
-    };
-    const sub = player.addListener('statusChange', load);
-    let released = false;
-    // One player per scene would stay in memory otherwise.
-    function release() {
-      if (released) return;
-      released = true;
-      sub.remove();
-      player.release();
-    }
-    load();
-    return () => {
-      cancelled = true;
-      if (!started) release();
-    };
-  }, [uri]);
-  return <View style={s.thumb}>{thumb && <Image source={thumb} style={StyleSheet.absoluteFill} contentFit="cover" />}</View>;
 }
 
 function IconButton({ icon, label, color = colors.text, disabled, onPress }: {
@@ -213,6 +216,11 @@ const s = StyleSheet.create({
   record: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingHorizontal: 14, borderRadius: 999, backgroundColor: colors.surfaceHigh },
   recordNew: { backgroundColor: '#E0265A' },
   recordText: { color: '#fff', fontWeight: '700' },
+  addScene: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 60,
+    borderRadius: 18, borderWidth: 1.5, borderStyle: 'dashed', borderColor: 'rgba(255,255,255,0.35)',
+  },
+  addText: { color: colors.text, fontWeight: '700', fontSize: 16 },
   iconBtn: { width: 42, height: 44, alignItems: 'center', justifyContent: 'center' },
   actions: { gap: 12, paddingTop: 10 },
   actionRow: { flexDirection: 'row', gap: 12 },

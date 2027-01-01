@@ -22,7 +22,7 @@ function parseConcurrency(value) {
 
 async function renderCaptioned({ inputProps, output, onProgress }) {
   const serveUrl = await getBundle();
-  const composition = await selectComposition({ serveUrl, id: 'Captioned', inputProps });
+  const composition = await selectComposition({ serveUrl, id: 'Captioned', inputProps, timeoutInMilliseconds: 120000 });
   await renderMedia({
     composition,
     serveUrl,

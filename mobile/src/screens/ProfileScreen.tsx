@@ -1,18 +1,22 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { deleteAccount, listVideos, mediaUrl, User, VideoItem } from '../api';
+import { listProjects, projectBytes, projectTitle, SceneProject, takeUri } from '../scenes/store';
 import { Avatar } from '../ui/Avatar';
 import { openPrivacy, openTerms } from '../links';
 import { colors } from '../theme';
 import { BRAND_GRADIENT, GlassCard, GradientText } from '../ui/Gradient';
+import { SceneThumb } from '../ui/SceneThumb';
 
 type Props = {
   user: User;
   onBack: () => void;
   onOpenVideo: (v: VideoItem) => void;
+  onOpenProject: (p: SceneProject) => void;
+  onDeleteProject: (p: SceneProject) => void;
   onContact: () => void;
   onEdit: () => void;
   onUserChange: (u: User) => void;
@@ -24,8 +28,9 @@ type Props = {
 const fmtDuration = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 const fmtDate = (ms: number) => new Date(ms).toLocaleDateString('uz-UZ', { day: 'numeric', month: 'short' });
 
-export function ProfileScreen({ user, onBack, onOpenVideo, onContact, onEdit, onUserChange, onSignOut, onDeleted, onNewVideo }: Props) {
+export function ProfileScreen({ user, onBack, onOpenVideo, onOpenProject, onDeleteProject, onContact, onEdit, onUserChange, onSignOut, onDeleted, onNewVideo }: Props) {
   const [videos, setVideos] = useState<VideoItem[] | null>(null);
+  const [projects, setProjects] = useState(() => listProjects(user.id));
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
@@ -40,6 +45,24 @@ export function ProfileScreen({ user, onBack, onOpenVideo, onContact, onEdit, on
   useEffect(() => {
     load();
   }, [load]);
+
+  function confirmDeleteProject(p: SceneProject) {
+    Alert.alert('Loyihani o‘chirish', 'Sahnalar va ularning videolari telefondan o‘chiriladi. Tayyor videolaringiz qoladi.', [
+      { text: 'Bekor qilish', style: 'cancel' },
+      {
+        text: 'O‘chirish',
+        style: 'destructive',
+        onPress: () => {
+          try {
+            onDeleteProject(p);
+          } catch (e: any) {
+            Alert.alert('Xatolik', e?.message ?? String(e));
+          }
+          setProjects(listProjects(user.id));
+        },
+      },
+    ]);
+  }
 
   function confirmDelete() {
     Alert.alert(
@@ -96,6 +119,18 @@ export function ProfileScreen({ user, onBack, onOpenVideo, onContact, onEdit, on
         <Ionicons name="create-outline" size={18} color="#fff" />
         <Text style={s.editText}>Profilni tahrirlash</Text>
       </Pressable>
+
+      {projects.length > 0 && (
+        <>
+          <Text style={s.section}>Sahna loyihalarim</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.projects} contentContainerStyle={s.projectList}>
+            {projects.map((p) => (
+              <ProjectCard key={p.id} userId={user.id} project={p} onPress={() => onOpenProject(p)} onDelete={() => confirmDeleteProject(p)} />
+            ))}
+          </ScrollView>
+          <Text style={s.projectNote}>Loyihalar faqat shu telefonda saqlanadi.</Text>
+        </>
+      )}
 
       <Text style={s.section}>Mening videolarim</Text>
     </View>
@@ -158,6 +193,31 @@ export function ProfileScreen({ user, onBack, onOpenVideo, onContact, onEdit, on
   );
 }
 
+function ProjectCard({ userId, project, onPress, onDelete }: { userId: string; project: SceneProject; onPress: () => void; onDelete: () => void }) {
+  const takes = project.scenes.flatMap((x) => (x.take ? [x.take] : []));
+  const bytes = projectBytes(userId, project);
+  return (
+    <Pressable style={s.project} onPress={onPress} accessibilityRole="button" accessibilityLabel={projectTitle(project)}>
+      {takes[0] ? (
+        <SceneThumb uri={takeUri(userId, takes[0])} style={StyleSheet.absoluteFill} />
+      ) : (
+        <View style={s.projectIcon}>
+          <Ionicons name="film-outline" size={30} color={colors.muted} />
+        </View>
+      )}
+      <LinearGradient colors={['transparent', 'rgba(0,0,0,0.85)']} style={s.cardShade} />
+      <Pressable onPress={onDelete} hitSlop={8} style={s.projectDelete} accessibilityRole="button" accessibilityLabel="Loyihani o‘chirish">
+        <Ionicons name="trash-outline" size={16} color="#fff" />
+      </Pressable>
+      <View style={s.cardInfo}>
+        <Text style={s.cardTitle} numberOfLines={2}>{projectTitle(project)}</Text>
+        <Text style={s.cardDate}>{takes.length}/{project.scenes.length} sahna yozilgan</Text>
+        <Text style={s.cardDate}>{fmtDate(project.updatedAt)}{bytes > 0 ? ` · ${Math.max(1, Math.round(bytes / 1e6))} MB` : ''}</Text>
+      </View>
+    </Pressable>
+  );
+}
+
 function Row({ icon, label, onPress, danger, last }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; danger?: boolean; last?: boolean }) {
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [s.row, !last && s.rowBorder, pressed && { backgroundColor: 'rgba(255,255,255,0.05)' }]}>
@@ -192,6 +252,15 @@ const s = StyleSheet.create({
   },
   editText: { color: '#fff', fontWeight: '700', fontSize: 15 },
   section: { color: colors.text, fontFamily: 'Outfit_700Bold', fontSize: 17, marginTop: 22, marginBottom: 12 },
+  projects: { marginHorizontal: -18 },
+  projectList: { paddingHorizontal: 18, gap: 12 },
+  project: { width: 150, height: 210, borderRadius: 18, overflow: 'hidden', backgroundColor: colors.surface },
+  projectIcon: { height: 120, alignItems: 'center', justifyContent: 'center' },
+  projectDelete: {
+    position: 'absolute', top: 8, right: 8, width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(0,0,0,0.55)',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  projectNote: { color: colors.muted, fontSize: 12, marginTop: 8 },
   card: { flex: 1, aspectRatio: 9 / 14, borderRadius: 18, overflow: 'hidden', backgroundColor: colors.surface, marginBottom: 12 },
   cardShade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '55%' },
   duration: {

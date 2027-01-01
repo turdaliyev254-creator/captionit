@@ -65,11 +65,12 @@ function pickCanvas(infos) {
   return { width: even(best.width * k), height: even(best.height * k), fps: Math.max(...infos.map((i) => i.fps)) };
 }
 
-function videoFilter(info, { width: w, height: h, fps }) {
+function videoFilter(info, { width: w, height: h, fps }, frames) {
   const ratio = info.width / info.height / (w / h);
   // start_time: a cut between two frames must not leave a hole before the first one.
   const rate = `fps=${fps}:start_time=0`;
-  const finish = `setsar=1,tpad=stop_mode=clone:stop=-1,format=yuv420p[v]`;
+  // Padding must be finite: ffmpeg before 7 never ends an endless filter here, even with -frames:v.
+  const finish = `setsar=1,tpad=stop_mode=clone:stop=${frames},trim=end_frame=${frames},format=yuv420p[v]`;
   // Same shape (give or take a few pixels): fill the frame.
   if (Math.abs(ratio - 1) < 0.03) {
     return `[0:v:0]${rate},scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},${finish}`;
@@ -91,8 +92,8 @@ async function normalizeTake(info, range, canvas, output) {
     '-y', '-ss', range.start.toFixed(3), '-i', info.file,
     ...(info.hasAudio ? [] : ['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo']),
     '-filter_complex',
-    `${videoFilter(info, canvas)};`
-      + `${audioIn}aresample=48000:async=1:first_pts=0,aformat=sample_fmts=s16:channel_layouts=stereo,apad,`
+    `${videoFilter(info, canvas, frames)};`
+      + `${audioIn}aresample=48000:async=1:first_pts=0,aformat=sample_fmts=s16:channel_layouts=stereo,apad=whole_dur=${duration.toFixed(6)},`
       // Tiny fades keep the joins free of clicks.
       + `atrim=duration=${duration.toFixed(6)},afade=t=in:d=0.01,afade=t=out:st=${Math.max(0, duration - 0.01).toFixed(6)}:d=0.01[a]`,
     '-map', '[v]', '-map', '[a]', '-frames:v', String(frames),
